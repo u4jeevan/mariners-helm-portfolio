@@ -7,7 +7,9 @@ import { firestore } from '../services/firebase';
 import type { Certificate } from '../types';
 import { COMMON_CERTIFICATE_NAMES } from '../constants';
 import ConfirmationModal from './ConfirmationModal';
-import { generateGoogleCalendarLink } from '../utils';
+import { generateGoogleCalendarLink, formatDisplayDate, parseDisplayDate, autoMaskDate } from '../utils';
+import DatePicker from './DatePicker';
+import { extractDocumentData } from '../services/geminiService';
 
 const EditIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.5L16.732 3.732z" /></svg>;
 const DeleteIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>;
@@ -37,8 +39,10 @@ const initialFormData: Omit<Certificate, 'id'> = {
 };
 
 const CertificateFormModal: React.FC<CertificateFormModalProps> = ({ isOpen, onClose, onSave, certificate, nameSuggestions, instituteSuggestions }) => {
-    const [formData, setFormData] = useState<Partial<Omit<Certificate, 'id'>>> (initialFormData);
+    const [formData, setFormData] = useState<Partial<Omit<Certificate, 'id'>>>(initialFormData);
     const [errors, setErrors] = useState<Partial<Record<keyof Omit<Certificate, 'id'>, string>>>({});
+    const [isScanning, setIsScanning] = useState(false);
+    const fileInputRef = React.useRef<HTMLInputElement>(null);
 
     const calculatedReminderDate = useMemo(() => {
         const months = Number(formData.reminderMonths);
@@ -67,13 +71,16 @@ const CertificateFormModal: React.FC<CertificateFormModalProps> = ({ isOpen, onC
     }, [isOpen, certificate]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const { name, value, type, checked } = e.target;
-        
+        let { name, value, type, checked } = e.target;
+
         if (name === 'reminderMonths') {
             const numVal = parseInt(value, 10);
             setFormData(prev => ({ ...prev, reminderMonths: isNaN(numVal) ? undefined : numVal }));
         } else {
-            setFormData(prev => ({ 
+            if (['issueDate', 'expiryDate'].includes(name)) {
+                value = autoMaskDate(value);
+            }
+            setFormData(prev => ({
                 ...prev,
                 [name]: type === 'checkbox' ? checked : value
             }));
@@ -120,19 +127,53 @@ const CertificateFormModal: React.FC<CertificateFormModalProps> = ({ isOpen, onC
         return isValid;
     };
 
+    const handleScan = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        setIsScanning(true);
+        try {
+            const reader = new FileReader();
+            reader.onloadend = async () => {
+                const base64 = reader.result as string;
+                const extractedData = await extractDocumentData(base64, 'certificate');
+
+                if (extractedData) {
+                    setFormData(prev => ({
+                        ...prev,
+                        name: extractedData.name || prev.name,
+                        number: extractedData.number || prev.number,
+                        issueDate: extractedData.issueDate ? formatDisplayDate(extractedData.issueDate) : prev.issueDate,
+                        expiryDate: extractedData.expiryDate ? formatDisplayDate(extractedData.expiryDate) : prev.expiryDate,
+                        institute: extractedData.institute || prev.institute,
+                    }));
+                }
+                setIsScanning(false);
+            };
+            reader.readAsDataURL(file);
+        } catch (error) {
+            console.error("Scanning failed:", error);
+            setIsScanning(false);
+            alert("Failed to scan document. Please try again or fill manually.");
+        }
+    };
+
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         if (validateForm()) {
-            onSave(formData as Omit<Certificate, 'id'>);
+            const dataToSave = { ...formData };
+            if (dataToSave.issueDate) dataToSave.issueDate = parseDisplayDate(dataToSave.issueDate);
+            if (dataToSave.expiryDate) dataToSave.expiryDate = parseDisplayDate(dataToSave.expiryDate);
+            onSave(dataToSave as Omit<Certificate, 'id'>);
         }
     };
 
     if (!isOpen) return null;
 
     const formFields: { key: keyof typeof initialFormData; label: string; type: string }[] = [
-      { key: 'number', label: 'Number', type: 'text' },
-      { key: 'issueDate', label: 'Date of Issue', type: 'date' },
-      { key: 'expiryDate', label: 'Expiry Date (Optional)', type: 'date' },
+        { key: 'number', label: 'Number', type: 'text' },
+        { key: 'issueDate', label: 'Date of Issue', type: 'date' },
+        { key: 'expiryDate', label: 'Expiry Date (Optional)', type: 'date' },
     ];
 
 
@@ -143,6 +184,38 @@ const CertificateFormModal: React.FC<CertificateFormModalProps> = ({ isOpen, onC
                 onClick={e => e.stopPropagation()}
             >
                 <h2 className="text-2xl font-bold text-white mb-6">{certificate ? 'Edit Certificate' : 'Add New Certificate'}</h2>
+                <div className="mb-6">
+                    <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleScan}
+                        className="hidden"
+                        ref={fileInputRef}
+                    />
+                    <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={isScanning}
+                        className="w-full py-3 px-4 bg-sky-500/20 border border-sky-500/50 rounded-xl text-sky-300 hover:bg-sky-500/30 transition-all flex items-center justify-center gap-2 group relative overflow-hidden"
+                    >
+                        {isScanning ? (
+                            <>
+                                <div className="h-4 w-4 border-2 border-sky-300 border-t-transparent rounded-full animate-spin"></div>
+                                <span>Scanning Document...</span>
+                            </>
+                        ) : (
+                            <>
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 group-hover:scale-110 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
+                                <span>Auto-Scan Document</span>
+                            </>
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent -translate-x-full group-hover:animate-shimmer"></div>
+                    </button>
+                    <p className="text-[10px] text-gray-500 mt-2 text-center">AI will automatically fill the fields below from your certificate photo.</p>
+                </div>
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>
                         <label htmlFor="name" className="block text-sm font-medium text-gray-300 mb-1">
@@ -159,7 +232,7 @@ const CertificateFormModal: React.FC<CertificateFormModalProps> = ({ isOpen, onC
                             autoComplete="off"
                         />
                         <datalist id="certificate-name-suggestions">
-                           {nameSuggestions.map((name) => <option key={name} value={name} />)}
+                            {nameSuggestions.map((name) => <option key={name} value={name} />)}
                         </datalist>
                         {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name}</p>}
                     </div>
@@ -183,25 +256,36 @@ const CertificateFormModal: React.FC<CertificateFormModalProps> = ({ isOpen, onC
                         </datalist>
                         {errors.institute && <p className="text-red-500 text-xs mt-1">{errors.institute}</p>}
                     </div>
-                    
+
                     {formFields.map(({ key, label, type }) => (
-                         <div key={key}>
+                        <div key={key}>
                             <label htmlFor={key} className="block text-sm font-medium text-gray-300 mb-1">{label}</label>
-                            <input
-                                type={type}
-                                id={key}
-                                name={key}
-                                value={formData[key as keyof typeof formData] || ''}
-                                onChange={handleChange}
-                                className={`w-full bg-gray-800/50 border ${errors[key as keyof typeof errors] ? 'border-red-500' : 'border-sky-800/50'} text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500`}
-                            />
+                            {type === 'date' ? (
+                                <DatePicker
+                                    id={key}
+                                    name={key}
+                                    value={formData[key as keyof typeof formData] ? String(formData[key as keyof typeof formData]) : ''}
+                                    onChange={(val) => setFormData(prev => ({ ...prev, [key]: val }))}
+                                    placeholder="dd/mm/yyyy"
+                                    className={`w-full bg-gray-800/50 border ${errors[key as keyof typeof errors] ? 'border-red-500' : 'border-sky-800/50'} text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500`}
+                                />
+                            ) : (
+                                <input
+                                    type={type}
+                                    id={key}
+                                    name={key}
+                                    value={formData[key as keyof typeof formData] ? String(formData[key as keyof typeof formData]) : ''}
+                                    onChange={handleChange}
+                                    className={`w-full bg-gray-800/50 border ${errors[key as keyof typeof errors] ? 'border-red-500' : 'border-sky-800/50'} text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500`}
+                                />
+                            )}
                             {errors[key as keyof typeof errors] && <p className="text-red-500 text-xs mt-1">{errors[key as keyof typeof errors]}</p>}
                         </div>
                     ))}
-                    
+
                     <div>
                         <label htmlFor="documentUrl" className="block text-sm font-medium text-gray-300 mb-1">
-                          Document URL (Optional)
+                            Document URL (Optional)
                         </label>
                         <input
                             type="url"
@@ -211,12 +295,12 @@ const CertificateFormModal: React.FC<CertificateFormModalProps> = ({ isOpen, onC
                             onChange={handleChange}
                             className="w-full bg-gray-800/50 border border-sky-800/50 text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500"
                         />
-                         <p className="text-xs text-gray-500 mt-1">Paste a link to the document (e.g., Google Drive).</p>
+                        <p className="text-xs text-gray-500 mt-1">Paste a link to the document (e.g., Google Drive).</p>
                     </div>
 
                     <div className="border-t border-sky-800/50 pt-4 mt-2 space-y-4">
                         <div className="flex items-center">
-                             <input
+                            <input
                                 type="checkbox"
                                 id="wantsReminder"
                                 name="wantsReminder"
@@ -245,9 +329,9 @@ const CertificateFormModal: React.FC<CertificateFormModalProps> = ({ isOpen, onC
                                 />
                                 {errors.reminderMonths && <p className="text-red-500 text-xs mt-1">{errors.reminderMonths}</p>}
                                 {calculatedReminderDate && !errors.reminderMonths && (
-                                  <p className="text-xs text-sky-400 mt-1">
-                                      Reminder on: {calculatedReminderDate.toLocaleDateString('en-GB').replace(/\//g, '-')}
-                                  </p>
+                                    <p className="text-xs text-sky-400 mt-1">
+                                        Reminder on: {calculatedReminderDate.toLocaleDateString('en-GB')}
+                                    </p>
                                 )}
                             </div>
                         )}
@@ -284,11 +368,11 @@ const calculateRemainingTime = (expiryDateString?: string): { text: string; isPa
     let monthDiff = (expiryDate.getFullYear() - today.getFullYear()) * 12;
     monthDiff -= today.getMonth();
     monthDiff += expiryDate.getMonth();
-    
+
     if (expiryDate.getDate() < today.getDate()) {
         monthDiff--;
     }
-    
+
     if (monthDiff < 0) {
         return { text: "Expired", isPast: true };
     }
@@ -309,7 +393,7 @@ const calculateRemainingTime = (expiryDateString?: string): { text: string; isPa
     if (months > 0) {
         textParts.push(`${months} ${months > 1 ? 'mo' : 'mo'}`);
     }
-    
+
     if (textParts.length === 0 && years > 0) {
         textParts.push(`${years} ${years > 1 ? 'yr' : 'yr'}`);
     } else if (textParts.length === 0) {
@@ -358,7 +442,7 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
                     id: doc.id,
                     ...doc.data(),
                 } as Certificate));
-                
+
                 setCertificates(userCertificates);
             } catch (error) {
                 console.error("Error fetching certificates from Firestore:", error);
@@ -374,7 +458,7 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
         const userNames = certificates.map(c => c.name);
         return [...new Set([...COMMON_CERTIFICATE_NAMES, ...userNames])].sort();
     }, [certificates]);
-    
+
     const instituteSuggestions = useMemo(() => {
         return [...new Set(certificates.map(c => c.institute))].sort();
     }, [certificates]);
@@ -388,7 +472,7 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
         setEditingCertificate(cert);
         setIsModalOpen(true);
     };
-    
+
     const promptDeleteCertificate = (certificateId: string) => {
         setConfirmModalState({ isOpen: true, certificateId });
     };
@@ -419,12 +503,12 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
                 console.error("Error updating certificate: ", error);
                 alert("Failed to update certificate.");
             }
-        } else { 
+        } else {
             try {
                 const certsCollectionRef = firestore.collection(`users/${user.uid}/certificates`);
                 const newDocRef = await certsCollectionRef.add(certificateData);
                 const newCertificate = { ...certificateData, id: newDocRef.id };
-                setCertificates(prev => [newCertificate, ...prev].sort((a,b) => new Date(b.issueDate).getTime() - new Date(a.issueDate).getTime()));
+                setCertificates(prev => [newCertificate, ...prev].sort((a, b) => new Date(b.issueDate).getTime() - new Date(a.issueDate).getTime()));
             } catch (error) {
                 console.error("Error adding certificate: ", error);
                 alert("Failed to add new certificate.");
@@ -435,22 +519,22 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
 
     const handleToggleReminderSet = async (certificateId: string) => {
         if (!user) return;
-    
+
         const certToUpdate = certificates.find(c => c.id === certificateId);
         if (!certToUpdate) return;
-        
+
         const newReminderSetState = !certToUpdate.reminderSet;
-    
-        setCertificates(prev => prev.map(c => 
+
+        setCertificates(prev => prev.map(c =>
             c.id === certificateId ? { ...c, reminderSet: newReminderSetState } : c
         ));
-    
+
         try {
             const certDocRef = firestore.collection(`users/${user.uid}/certificates`).doc(certificateId);
             await certDocRef.update({ reminderSet: newReminderSetState });
         } catch (error) {
             console.error("Error updating reminder status:", error);
-            setCertificates(prev => prev.map(c => 
+            setCertificates(prev => prev.map(c =>
                 c.id === certificateId ? { ...c, reminderSet: !newReminderSetState } : c
             ));
             alert('Failed to save reminder status. Please try again.');
@@ -459,13 +543,13 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
 
     const formatDate = (dateString?: string) => {
         if (!dateString) return 'N/A';
-        return new Date(dateString + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC' }).replace(/\//g, '-');
+        return new Date(dateString + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC' });
     };
 
     return (
-        <Section 
-            id="certificates" 
-            tag="Certifications" 
+        <Section
+            id="certificates"
+            tag="Certifications"
             title="Professional Qualifications"
             description="A collection of my key maritime certifications, ensuring compliance and expertise in all operations."
         >
@@ -480,7 +564,7 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
                     </button>
                 </div>
             )}
-            
+
             {isLoading ? (
                 <div className="text-center text-gray-400">Loading certificates...</div>
             ) : certificates.length > 0 ? (
@@ -498,7 +582,7 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
                             </tr>
                         </thead>
                         <tbody className="bg-gray-900/30 divide-y divide-gray-800">
-                           {certificates.map(cert => {
+                            {certificates.map(cert => {
                                 const today = new Date();
                                 today.setHours(0, 0, 0, 0);
                                 const expiryDate = cert.expiryDate ? new Date(cert.expiryDate + 'T00:00:00Z') : null;
@@ -515,13 +599,13 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
                                 } else {
                                     status = { text: 'No Expiry', color: 'bg-gray-500/20 text-gray-300' };
                                 }
-                                
-                               const remainingTime = calculateRemainingTime(cert.expiryDate);
 
-                               return (
+                                const remainingTime = calculateRemainingTime(cert.expiryDate);
+
+                                return (
                                     <tr key={cert.id} className="hover:bg-sky-900/20 transition-colors duration-200">
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <div className="text-sm font-medium text-white">{cert.name}</div>
+                                        <td className="px-6 py-4 min-w-[250px]">
+                                            <div className="text-sm font-medium text-white line-clamp-3" title={cert.name}>{cert.name}</div>
                                             <div className="text-xs text-gray-400">{cert.institute}</div>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-sky-400 font-mono">
@@ -556,9 +640,9 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
                                                         const expiry = new Date(cert.expiryDate + 'T00:00:00Z');
                                                         expiry.setMonth(expiry.getMonth() - cert.reminderMonths);
                                                         reminderDate = expiry.toISOString().split('T')[0];
-                                                    } catch(e) { /* fallback to expiry date */ }
+                                                    } catch (e) { /* fallback to expiry date */ }
                                                 }
-                                                
+
                                                 return (
                                                     <div className="flex items-center gap-2">
                                                         <input
@@ -575,11 +659,11 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
                                                                 <CalendarIcon /> Added Reminder {reminderText}
                                                             </span>
                                                         ) : (
-                                                            <a 
-                                                              href={generateGoogleCalendarLink(`Certificate Renewal: ${cert.name}`, reminderDate, `Renew certificate: ${cert.name} (No: ${cert.number})`)} 
-                                                              target="_blank" 
-                                                              rel="noopener noreferrer" 
-                                                              className="inline-flex items-center text-xs px-2.5 py-1.5 bg-yellow-500/10 text-yellow-300 rounded-full hover:bg-yellow-500/20 transition-colors"
+                                                            <a
+                                                                href={generateGoogleCalendarLink(`Certificate Renewal: ${cert.name}`, reminderDate, `Renew certificate: ${cert.name} (No: ${cert.number})`)}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="inline-flex items-center text-xs px-2.5 py-1.5 bg-yellow-500/10 text-yellow-300 rounded-full hover:bg-yellow-500/20 transition-colors"
                                                             >
                                                                 <CalendarIcon /> Add to Calendar
                                                             </a>
@@ -606,8 +690,8 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
                                             </td>
                                         )}
                                     </tr>
-                               );
-                           })}
+                                );
+                            })}
                         </tbody>
                     </table>
                 </div>
@@ -618,7 +702,7 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
                 </div>
             )}
 
-            <CertificateFormModal 
+            <CertificateFormModal
                 isOpen={isModalOpen}
                 onClose={() => setIsModalOpen(false)}
                 onSave={handleSaveCertificate}
@@ -626,7 +710,7 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
                 nameSuggestions={nameSuggestions}
                 instituteSuggestions={instituteSuggestions}
             />
-             <ConfirmationModal
+            <ConfirmationModal
                 isOpen={confirmModalState.isOpen}
                 onClose={() => setConfirmModalState({ isOpen: false, certificateId: '' })}
                 onConfirm={handleConfirmDelete}

@@ -85,3 +85,57 @@ export const generateGoogleCalendarLink = (title: string, startDate: string, det
 
   return `https://www.google.com/calendar/render?${params.toString()}`;
 };
+
+/**
+ * Formats an ISO date string (YYYY-MM-DD) to a display date string (DD/MM/YYYY).
+ */
+export const formatDisplayDate = (isoDate?: string): string => {
+  if (!isoDate) return '';
+  const [year, month, day] = isoDate.split('-');
+  if (!year || !month || !day) return isoDate;
+  return `${day}/${month}/${year}`;
+};
+
+/**
+ * Parses a display date string (DD/MM/YYYY) into an ISO date string (YYYY-MM-DD).
+ */
+export const parseDisplayDate = (displayDate: string): string => {
+  if (!displayDate) return '';
+  const [day, month, year] = displayDate.split('/');
+  if (!day || !month || !year) return displayDate;
+  // Ensure we have 4 digit year and 2 digit month/day
+  const fDay = day.padStart(2, '0');
+  const fMonth = month.padStart(2, '0');
+  const fYear = year.length === 2 ? `20${year}` : year;
+  return `${fYear}-${fMonth}-${fDay}`;
+};
+
+/**
+ * Automatically adds slashes as the user types a date in DD/MM/YYYY format.
+ */
+export const autoMaskDate = (value: string): string => {
+  // Remove all non-digit characters
+  const cleanValue = value.replace(/\D/g, '').slice(0, 8);
+
+  if (cleanValue.length <= 2) {
+    return cleanValue;
+  } else if (cleanValue.length <= 4) {
+    return `${cleanValue.slice(0, 2)}/${cleanValue.slice(2)}`;
+  } else {
+    return `${cleanValue.slice(0, 2)}/${cleanValue.slice(2, 4)}/${cleanValue.slice(4)}`;
+  }
+};
+
+/**
+ * Returns the number of days in a given month and year.
+ */
+export const getDaysInMonth = (year: number, month: number): number => {
+  return new Date(year, month + 1, 0).getDate();
+};
+
+/**
+ * Returns the day of the week (0-6) of the first day of a given month and year.
+ */
+export const getFirstDayOfMonth = (year: number, month: number): number => {
+  return new Date(year, month, 1).getDay();
+};

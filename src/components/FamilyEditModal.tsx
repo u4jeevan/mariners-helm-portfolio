@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import type { UserProfile, FamilyMember } from '../types';
 import { useProfile } from '../contexts/ProfileContext';
-import { convertGoogleDriveLink } from '../utils';
+import { convertGoogleDriveLink, formatDisplayDate, parseDisplayDate, autoMaskDate } from '../utils';
+import DatePicker from './DatePicker';
 import ConfirmationModal from './ConfirmationModal';
 
 const BROKEN_IMAGE_PLACEHOLDER = "data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%234b5563'%3e%3cpath d='M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z'/%3e%3c/svg%3e";
@@ -23,7 +24,7 @@ const MemberInputGroup: React.FC<{
     onRemove: () => void;
 }> = ({ member, onMemberChange, onRemove }) => (
     <div className="bg-gray-800/50 p-4 rounded-lg border border-sky-900/50 space-y-3 relative">
-         {member.relation.toLowerCase() !== 'me' && (
+        {member.relation.toLowerCase() !== 'me' && (
             <button type="button" onClick={onRemove} className="absolute top-3 right-3 text-red-500 hover:text-red-400 p-1 rounded-full hover:bg-red-500/10" aria-label={`Remove ${member.name}`}>
                 <TrashIcon />
             </button>
@@ -72,11 +73,11 @@ const MemberInputGroup: React.FC<{
                 />
             </div>
             <div>
-                <label className="text-xs text-gray-400">Date of Birth</label>
-                <input
-                    type="date"
+                <label className="text-xs text-gray-400 font-medium mb-1 block">Date of Birth</label>
+                <DatePicker
                     value={member.dateOfBirth || ''}
-                    onChange={(e) => onMemberChange(member.id, 'dateOfBirth', e.target.value)}
+                    onChange={(val) => onMemberChange(member.id, 'dateOfBirth', val)}
+                    placeholder="dd/mm/yyyy"
                     className="w-full bg-gray-900/70 border border-sky-800/50 text-white px-3 py-2 rounded-md focus:outline-none focus:ring-1 focus:ring-sky-500 text-sm"
                 />
             </div>
@@ -121,7 +122,7 @@ const FamilyEditModal: React.FC<FamilyEditModalProps> = ({ isOpen, onClose }) =>
     }, [profile.family, isOpen]);
 
     const handleMemberChange = (id: string, field: keyof Omit<FamilyMember, 'id'>, value: string) => {
-        setFormData(prev => prev.map(member => 
+        setFormData(prev => prev.map(member =>
             member.id === id ? { ...member, [field]: value } : member
         ));
     };
@@ -142,21 +143,23 @@ const FamilyEditModal: React.FC<FamilyEditModalProps> = ({ isOpen, onClose }) =>
     const promptRemoveMember = (id: string) => {
         setConfirmModalState({ isOpen: true, memberId: id });
     };
-    
+
     const handleConfirmRemove = () => {
         if (!confirmModalState.memberId) return;
         setFormData(prev => prev.filter(member => member.id !== confirmModalState.memberId));
         setConfirmModalState({ isOpen: false, memberId: '' });
     };
-    
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsSaving(true);
         try {
             // Finalize IDs for new members before saving
+            // AND Parse dates back to ISO
             const finalFamilyData = formData.map(member => ({
                 ...member,
-                id: member.id.startsWith('new_') ? `member_${Date.now()}_${Math.random().toString(36).substring(2, 9)}` : member.id
+                id: member.id.startsWith('new_') ? `member_${Date.now()}_${Math.random().toString(36).substring(2, 9)}` : member.id,
+                dateOfBirth: member.dateOfBirth ? parseDisplayDate(member.dateOfBirth) : ''
             }));
             await saveProfile({ ...profile, family: finalFamilyData });
             onClose();
@@ -168,7 +171,7 @@ const FamilyEditModal: React.FC<FamilyEditModalProps> = ({ isOpen, onClose }) =>
     };
 
     if (!isOpen) return null;
-    
+
     return (
         <>
             <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4" onClick={onClose}>
@@ -178,14 +181,14 @@ const FamilyEditModal: React.FC<FamilyEditModalProps> = ({ isOpen, onClose }) =>
                 >
                     <h2 className="text-2xl font-bold text-white mb-6">Edit Family Tree</h2>
                     <form onSubmit={handleSubmit} className="space-y-4">
-                         {formData.map((member) => (
+                        {formData.map((member) => (
                             <MemberInputGroup
                                 key={member.id}
                                 member={member}
                                 onMemberChange={handleMemberChange}
                                 onRemove={() => promptRemoveMember(member.id)}
                             />
-                         ))}
+                        ))}
 
                         <button type="button" onClick={handleAddMember} className="w-full text-sm font-semibold py-2 px-4 rounded-lg bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 transition-colors">
                             + Add Family Member

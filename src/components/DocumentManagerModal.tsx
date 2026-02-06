@@ -1,9 +1,11 @@
 
 import React, { useState, useEffect, ReactNode, useMemo } from 'react';
 import type { FamilyMember, OfficialDocument, BankAccount, Property, Vehicle, Policy, LinkedDocument, Item, EducationRecord } from '../types';
-import { generateGoogleCalendarLink } from '../utils';
 import { COMMON_LINKED_DOCUMENT_NAMES } from '../constants';
 import { getSuggestions, updateSuggestions, Suggestions } from '../services/suggestionsService';
+import { generateGoogleCalendarLink, formatDisplayDate, parseDisplayDate, autoMaskDate } from '../utils';
+import DatePicker from './DatePicker';
+import { extractDocumentData } from '../services/geminiService';
 
 
 // --- ICONS ---
@@ -42,7 +44,7 @@ interface DocumentManagerModalProps {
 
 const formatDate = (dateString?: string): string => {
     if (!dateString) return 'N/A';
-    return new Date(dateString + 'T00:00:00Z').toLocaleDateString('en-GB').replace(/\//g, '-');
+    return new Date(dateString + 'T00:00:00Z').toLocaleDateString('en-GB');
 };
 
 // --- Reusable Reminder Component ---
@@ -87,7 +89,7 @@ const ReminderSection = ({ item, onDataChange, idPrefix }: { item: { wantsRemind
                     />
                     {calculatedReminderDate && (
                         <p className="text-xs text-sky-400 mt-1">
-                            Reminder on: {calculatedReminderDate.toLocaleDateString('en-GB', { timeZone: 'UTC' }).replace(/\//g, '-')}
+                            Reminder on: {calculatedReminderDate.toLocaleDateString('en-GB', { timeZone: 'UTC' })}
                         </p>
                     )}
                 </div>
@@ -98,7 +100,7 @@ const ReminderSection = ({ item, onDataChange, idPrefix }: { item: { wantsRemind
 
 
 // --- Helper Components ---
-const FormInput = ({ label, ...props }: { label: string; [key: string]: any }) => (
+const FormInput = ({ label, ...props }: { label: string;[key: string]: any }) => (
     <div>
         <label className="block text-xs text-gray-400 capitalize mb-1">{label}</label>
         <input {...props} className="w-full bg-gray-900/70 border border-sky-800/50 text-white px-3 py-2 rounded-md focus:outline-none focus:ring-1 focus:ring-sky-500 text-sm" />
@@ -120,42 +122,52 @@ const NestedDocsManager = ({ docs, onDocChange, onAddDoc, onRemoveDoc, isEditing
         <div className="space-y-2">
             {(docs || []).map((doc, index) => (
                 <div key={doc.id} className="p-2 rounded-md bg-gray-900/50 space-y-2">
-                   {isEditing ? (
-                     <>
-                        <div className="flex items-center gap-2">
-                             <input type="text" placeholder="Document Name" value={doc.name || ''} onChange={(e) => onDocChange(index, 'name', e.target.value)} className="flex-grow bg-gray-800/50 border border-sky-800/50 text-white px-2 py-1.5 rounded text-xs" list="linked-doc-name-suggestions" />
-                             <datalist id="linked-doc-name-suggestions">
-                                {nameSuggestions.map(name => <option key={name} value={name} />)}
-                             </datalist>
-                             <button type="button" onClick={() => onRemoveDoc(index)} className="p-1.5 rounded text-red-400 hover:bg-red-500/20"><TrashIcon/></button>
+                    {isEditing ? (
+                        <>
+                            <div className="flex items-center gap-2">
+                                <input type="text" placeholder="Document Name" value={doc.name || ''} onChange={(e) => onDocChange(index, 'name', e.target.value)} className="flex-grow bg-gray-800/50 border border-sky-800/50 text-white px-2 py-1.5 rounded text-xs" list="linked-doc-name-suggestions" />
+                                <datalist id="linked-doc-name-suggestions">
+                                    {nameSuggestions.map(name => <option key={name} value={name} />)}
+                                </datalist>
+                                <button type="button" onClick={() => onRemoveDoc(index)} className="p-1.5 rounded text-red-400 hover:bg-red-500/20"><TrashIcon /></button>
+                            </div>
+                            <input type="url" placeholder="Google Drive Link" value={doc.url || ''} onChange={(e) => onDocChange(index, 'url', e.target.value)} className="w-full bg-gray-800/50 border border-sky-800/50 text-white px-2 py-1.5 rounded text-xs" />
+                            <div className="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label className="block text-xs text-gray-400 mb-1">Issue Date</label>
+                                    <DatePicker
+                                        value={doc.issueDate || ''}
+                                        onChange={(val) => onDocChange(index, 'issueDate', val)}
+                                        placeholder="dd/mm/yyyy"
+                                        className="w-full bg-gray-800/50 border border-sky-800/50 text-white px-2 py-1.5 rounded text-xs"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs text-gray-400 mb-1">Expiry Date</label>
+                                    <DatePicker
+                                        value={doc.expiryDate || ''}
+                                        onChange={(val) => onDocChange(index, 'expiryDate', val)}
+                                        placeholder="dd/mm/yyyy"
+                                        className="w-full bg-gray-800/50 border border-sky-800/50 text-white px-2 py-1.5 rounded text-xs"
+                                    />
+                                </div>
+                            </div>
+                            <ReminderSection
+                                item={doc}
+                                onDataChange={(field, value) => onDocChange(index, field, value)}
+                                idPrefix={`nested_${doc.id}`}
+                            />
+                        </>
+                    ) : (
+                        <div>
+                            <div className="flex justify-between items-center">
+                                <p className="text-sm text-white">{doc.name}</p>
+                                {doc.url && <a href={doc.url} target="_blank" rel="noopener noreferrer" className="text-xs px-3 py-1 bg-sky-900/50 text-sky-300 rounded-full hover:bg-sky-900 hover:text-white transition-colors">View</a>}
+                            </div>
+                            <p className="text-xs text-gray-400">Issued: {formatDate(doc.issueDate)} | Expires: {formatDate(doc.expiryDate)}</p>
                         </div>
-                         <input type="url" placeholder="Google Drive Link" value={doc.url || ''} onChange={(e) => onDocChange(index, 'url', e.target.value)} className="w-full bg-gray-800/50 border border-sky-800/50 text-white px-2 py-1.5 rounded text-xs" />
-                         <div className="grid grid-cols-2 gap-2">
-                             <div>
-                                <label className="block text-xs text-gray-400 mb-1">Issue Date</label>
-                                <input type="date" value={doc.issueDate || ''} onChange={(e) => onDocChange(index, 'issueDate', e.target.value)} className="w-full bg-gray-800/50 border border-sky-800/50 text-white px-2 py-1.5 rounded text-xs" />
-                             </div>
-                             <div>
-                                <label className="block text-xs text-gray-400 mb-1">Expiry Date</label>
-                                <input type="date" value={doc.expiryDate || ''} onChange={(e) => onDocChange(index, 'expiryDate', e.target.value)} className="w-full bg-gray-800/50 border border-sky-800/50 text-white px-2 py-1.5 rounded text-xs" />
-                             </div>
-                         </div>
-                         <ReminderSection 
-                            item={doc} 
-                            onDataChange={(field, value) => onDocChange(index, field, value)}
-                            idPrefix={`nested_${doc.id}`}
-                         />
-                     </>
-                   ) : (
-                     <div>
-                        <div className="flex justify-between items-center">
-                            <p className="text-sm text-white">{doc.name}</p>
-                            {doc.url && <a href={doc.url} target="_blank" rel="noopener noreferrer" className="text-xs px-3 py-1 bg-sky-900/50 text-sky-300 rounded-full hover:bg-sky-900 hover:text-white transition-colors">View</a>}
-                        </div>
-                        <p className="text-xs text-gray-400">Issued: {formatDate(doc.issueDate)} | Expires: {formatDate(doc.expiryDate)}</p>
-                     </div>
-                   )}
-                     {(() => {
+                    )}
+                    {(() => {
                         if (isEditing || !doc.wantsReminder || !doc.expiryDate) return null;
 
                         const reminderText = doc.reminderMonths ? `(${doc.reminderMonths} mo. prior)` : '';
@@ -165,9 +177,9 @@ const NestedDocsManager = ({ docs, onDocChange, onAddDoc, onRemoveDoc, isEditing
                                 const expiry = new Date(doc.expiryDate + 'T00:00:00Z');
                                 expiry.setMonth(expiry.getMonth() - doc.reminderMonths);
                                 reminderDate = expiry.toISOString().split('T')[0];
-                            } catch(e) { /* fallback to expiry date */ }
+                            } catch (e) { /* fallback to expiry date */ }
                         }
-                        
+
                         return (
                             <div className="flex items-center gap-2 mt-1">
                                 <input
@@ -194,11 +206,11 @@ const NestedDocsManager = ({ docs, onDocChange, onAddDoc, onRemoveDoc, isEditing
                 </div>
             ))}
         </div>
-         {isEditing && (
+        {isEditing && (
             <button type="button" onClick={() => onAddDoc()} className="mt-2 w-full text-xs font-semibold py-1.5 px-2 rounded-lg bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 transition-colors">
                 + Add Document Link
             </button>
-         )}
+        )}
     </div>
 );
 
@@ -236,7 +248,9 @@ interface DocumentItemProps {
 }
 
 const DocumentItem: React.FC<DocumentItemProps> = ({ item, activeTab, isExpanded, isEditing, isEditMode, editingData, suggestions, onToggleExpand, onStartEdit, onCancelEdit, onSaveEdit, onRemove, onEditingDataChange, onNestedDocChange, onAddNestedDoc, onRemoveNestedDoc, onReminderSetToggle, onNestedReminderSetToggle }) => {
-    
+    const [isScanning, setIsScanning] = useState(false);
+    const fileInputRef = React.useRef<HTMLInputElement>(null);
+
     const renderSummary = () => {
         switch (activeTab) {
             case 'officialDocuments':
@@ -247,12 +261,12 @@ const DocumentItem: React.FC<DocumentItemProps> = ({ item, activeTab, isExpanded
                         <p className="text-sm text-gray-400 font-mono">{doc.number}</p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                       {doc.expiryDate && <p className="text-xs px-2 py-1 bg-yellow-500/10 text-yellow-400 rounded-full">Expires: {formatDate(doc.expiryDate)}</p>}
-                       {doc.url && (
-                          <a href={doc.url} target="_blank" rel="noopener noreferrer" className="text-xs px-3 py-1.5 bg-sky-900/50 text-sky-300 rounded-full hover:bg-sky-900 hover:text-white transition-colors" onClick={e => e.stopPropagation()}>
-                              View Doc
-                          </a>
-                      )}
+                        {doc.expiryDate && <p className="text-xs px-2 py-1 bg-yellow-500/10 text-yellow-400 rounded-full">Expires: {formatDate(doc.expiryDate)}</p>}
+                        {doc.url && (
+                            <a href={doc.url} target="_blank" rel="noopener noreferrer" className="text-xs px-3 py-1.5 bg-sky-900/50 text-sky-300 rounded-full hover:bg-sky-900 hover:text-white transition-colors" onClick={e => e.stopPropagation()}>
+                                View Doc
+                            </a>
+                        )}
                     </div>
                 </>
             case 'bankAccounts':
@@ -262,7 +276,7 @@ const DocumentItem: React.FC<DocumentItemProps> = ({ item, activeTab, isExpanded
                         <p className="font-semibold text-white">{acc.bankName}</p>
                         <p className="text-sm text-gray-400 font-mono">A/C: {acc.accountNumber}</p>
                     </div>
-                     <div className="shrink-0">
+                    <div className="shrink-0">
                         <p className="text-xs px-2 py-1 bg-gray-700 text-gray-300 rounded-full">{acc.accountType}</p>
                     </div>
                 </>
@@ -279,7 +293,7 @@ const DocumentItem: React.FC<DocumentItemProps> = ({ item, activeTab, isExpanded
                 </>
             case 'educationRecords':
                 const edu = item as EducationRecord;
-                 return <>
+                return <>
                     <div className="flex-grow">
                         <p className="font-semibold text-white">{edu.name}</p>
                         <p className="text-sm text-gray-400">{edu.year}</p>
@@ -300,84 +314,84 @@ const DocumentItem: React.FC<DocumentItemProps> = ({ item, activeTab, isExpanded
         return (
             <div>
                 <div className="space-y-1 mb-4">
-                {activeTab === 'officialDocuments' && <>
-                    <DetailRow label="Number" value={(item as OfficialDocument).number} />
-                    <DetailRow label="Issuing Authority" value={(item as OfficialDocument).issuingAuthority} />
-                    <DetailRow label="Issue Date" value={formatDate((item as OfficialDocument).issueDate)} />
-                    <DetailRow label="Expiry Date" value={formatDate((item as OfficialDocument).expiryDate)} />
-                    {(() => {
-                        const doc = item as OfficialDocument;
-                        if (!doc.wantsReminder || !doc.expiryDate) return null;
+                    {activeTab === 'officialDocuments' && <>
+                        <DetailRow label="Number" value={(item as OfficialDocument).number} />
+                        <DetailRow label="Issuing Authority" value={(item as OfficialDocument).issuingAuthority} />
+                        <DetailRow label="Issue Date" value={formatDate((item as OfficialDocument).issueDate)} />
+                        <DetailRow label="Expiry Date" value={formatDate((item as OfficialDocument).expiryDate)} />
+                        {(() => {
+                            const doc = item as OfficialDocument;
+                            if (!doc.wantsReminder || !doc.expiryDate) return null;
 
-                        const reminderText = doc.reminderMonths ? `(${doc.reminderMonths} mo. prior)` : '';
-                        let reminderDate = doc.expiryDate;
-                        if (doc.reminderMonths && doc.reminderMonths > 0) {
-                            try {
-                                const expiry = new Date(doc.expiryDate + 'T00:00:00Z');
-                                expiry.setMonth(expiry.getMonth() - doc.reminderMonths);
-                                reminderDate = expiry.toISOString().split('T')[0];
-                            } catch(e) { /* fallback to expiry date */ }
-                        }
-                        
-                        return (
-                           <DetailRow label="Reminder">
-                                <div className="flex items-center gap-2">
-                                    <input
-                                        type="checkbox"
-                                        id={`reminder-set-doc-${doc.id}`}
-                                        checked={doc.reminderSet || false}
-                                        onChange={() => onReminderSetToggle(doc.id)}
-                                        className="h-4 w-4 rounded border-gray-600 bg-gray-700 text-sky-500 focus:ring-sky-600 cursor-pointer"
-                                        aria-label="Mark reminder as set"
-                                    />
-                                    {doc.reminderSet ? (
-                                        <span className="inline-flex items-center text-xs px-2 py-1 bg-green-500/10 text-green-300 rounded-full cursor-default">
-                                            <CalendarIcon /> Added Reminder {reminderText}
-                                        </span>
-                                    ) : (
-                                        <a href={generateGoogleCalendarLink(`Renewal for ${doc.name}`, reminderDate, `Renew document: ${doc.name}`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center text-xs px-2 py-1 bg-yellow-500/10 text-yellow-300 rounded-full hover:bg-yellow-500/20">
-                                            <CalendarIcon /> Add to Calendar
-                                        </a>
-                                    )}
-                                </div>
-                            </DetailRow>
-                        );
-                    })()}
-                    {(item as OfficialDocument).url && <DetailRow label="Document"><a href={(item as OfficialDocument).url!} target="_blank" rel="noopener noreferrer" className="text-sky-400 hover:underline">View Link</a></DetailRow>}
-                </>}
-                {activeTab === 'bankAccounts' && <>
-                    <DetailRow label="Bank" value={(item as BankAccount).bankName} />
-                    <DetailRow label="Account Type" value={(item as BankAccount).accountType} />
-                    <DetailRow label="Account #" value={(item as BankAccount).accountNumber} />
-                    <DetailRow label="IFSC Code" value={(item as BankAccount).ifscCode} />
-                    <DetailRow label="Customer ID" value={(item as BankAccount).customerId} />
-                    <DetailRow label="Branch" value={(item as BankAccount).branchAddress} />
-                </>}
-                 {activeTab === 'properties' && <>
-                    <DetailRow label="Property" value={(item as Property).name} />
-                    <DetailRow label="Type" value={(item as Property).type} />
-                    <DetailRow label="Address" value={(item as Property).address} />
-                </>}
-                 {activeTab === 'vehicles' && <>
-                    <DetailRow label="Vehicle" value={(item as Vehicle).name} />
-                    <DetailRow label="Reg. Number" value={(item as Vehicle).registrationNumber} />
-                    <DetailRow label="Type" value={(item as Vehicle).type} />
-                    <DetailRow label="Chassis #" value={(item as Vehicle).chassisNumber} />
-                    <DetailRow label="Engine #" value={(item as Vehicle).engineNumber} />
-                </>}
-                 {activeTab === 'policies' && <>
-                    <DetailRow label="Policy" value={(item as Policy).policyName} />
-                    <DetailRow label="Type" value={(item as Policy).type} />
-                    <DetailRow label="Number" value={(item as Policy).policyNumber} />
-                    <DetailRow label="Provider" value={(item as Policy).provider} />
-                </>}
-                 {activeTab === 'educationRecords' && <>
-                    <DetailRow label="Institution" value={(item as EducationRecord).name} />
-                    <DetailRow label="Year" value={(item as EducationRecord).year} />
-                    <DetailRow label="Rank/Grade" value={(item as EducationRecord).grade} />
-                </>}
+                            const reminderText = doc.reminderMonths ? `(${doc.reminderMonths} mo. prior)` : '';
+                            let reminderDate = doc.expiryDate;
+                            if (doc.reminderMonths && doc.reminderMonths > 0) {
+                                try {
+                                    const expiry = new Date(doc.expiryDate + 'T00:00:00Z');
+                                    expiry.setMonth(expiry.getMonth() - doc.reminderMonths);
+                                    reminderDate = expiry.toISOString().split('T')[0];
+                                } catch (e) { /* fallback to expiry date */ }
+                            }
+
+                            return (
+                                <DetailRow label="Reminder">
+                                    <div className="flex items-center gap-2">
+                                        <input
+                                            type="checkbox"
+                                            id={`reminder-set-doc-${doc.id}`}
+                                            checked={doc.reminderSet || false}
+                                            onChange={() => onReminderSetToggle(doc.id)}
+                                            className="h-4 w-4 rounded border-gray-600 bg-gray-700 text-sky-500 focus:ring-sky-600 cursor-pointer"
+                                            aria-label="Mark reminder as set"
+                                        />
+                                        {doc.reminderSet ? (
+                                            <span className="inline-flex items-center text-xs px-2 py-1 bg-green-500/10 text-green-300 rounded-full cursor-default">
+                                                <CalendarIcon /> Added Reminder {reminderText}
+                                            </span>
+                                        ) : (
+                                            <a href={generateGoogleCalendarLink(`Renewal for ${doc.name}`, reminderDate, `Renew document: ${doc.name}`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center text-xs px-2 py-1 bg-yellow-500/10 text-yellow-300 rounded-full hover:bg-yellow-500/20">
+                                                <CalendarIcon /> Add to Calendar
+                                            </a>
+                                        )}
+                                    </div>
+                                </DetailRow>
+                            );
+                        })()}
+                        {(item as OfficialDocument).url && <DetailRow label="Document"><a href={(item as OfficialDocument).url!} target="_blank" rel="noopener noreferrer" className="text-sky-400 hover:underline">View Link</a></DetailRow>}
+                    </>}
+                    {activeTab === 'bankAccounts' && <>
+                        <DetailRow label="Bank" value={(item as BankAccount).bankName} />
+                        <DetailRow label="Account Type" value={(item as BankAccount).accountType} />
+                        <DetailRow label="Account #" value={(item as BankAccount).accountNumber} />
+                        <DetailRow label="IFSC Code" value={(item as BankAccount).ifscCode} />
+                        <DetailRow label="Customer ID" value={(item as BankAccount).customerId} />
+                        <DetailRow label="Branch" value={(item as BankAccount).branchAddress} />
+                    </>}
+                    {activeTab === 'properties' && <>
+                        <DetailRow label="Property" value={(item as Property).name} />
+                        <DetailRow label="Type" value={(item as Property).type} />
+                        <DetailRow label="Address" value={(item as Property).address} />
+                    </>}
+                    {activeTab === 'vehicles' && <>
+                        <DetailRow label="Vehicle" value={(item as Vehicle).name} />
+                        <DetailRow label="Reg. Number" value={(item as Vehicle).registrationNumber} />
+                        <DetailRow label="Type" value={(item as Vehicle).type} />
+                        <DetailRow label="Chassis #" value={(item as Vehicle).chassisNumber} />
+                        <DetailRow label="Engine #" value={(item as Vehicle).engineNumber} />
+                    </>}
+                    {activeTab === 'policies' && <>
+                        <DetailRow label="Policy" value={(item as Policy).policyName} />
+                        <DetailRow label="Type" value={(item as Policy).type} />
+                        <DetailRow label="Number" value={(item as Policy).policyNumber} />
+                        <DetailRow label="Provider" value={(item as Policy).provider} />
+                    </>}
+                    {activeTab === 'educationRecords' && <>
+                        <DetailRow label="Institution" value={(item as EducationRecord).name} />
+                        <DetailRow label="Year" value={(item as EducationRecord).year} />
+                        <DetailRow label="Rank / Grade" value={(item as EducationRecord).grade} />
+                    </>}
                 </div>
-                 {docCount > 0 && <NestedDocsManager docs={(item as any).documents} onDocChange={()=>{}} onAddDoc={()=>{}} onRemoveDoc={()=>{}} isEditing={false} nameSuggestions={[]} onToggleReminderSet={(docIndex) => onNestedReminderSetToggle('documents', docIndex)} />}
+                {docCount > 0 && <NestedDocsManager docs={(item as any).documents} onDocChange={() => { }} onAddDoc={() => { }} onRemoveDoc={() => { }} isEditing={false} nameSuggestions={[]} onToggleReminderSet={(docIndex) => onNestedReminderSetToggle('documents', docIndex)} />}
                 {isEditMode && (
                     <div className="flex justify-end gap-2 mt-4 pt-4 border-t border-sky-900/50">
                         <button onClick={onStartEdit} className="flex items-center gap-2 text-sm font-medium px-4 py-2 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 transition-colors"><EditIcon /> Edit</button>
@@ -387,114 +401,185 @@ const DocumentItem: React.FC<DocumentItemProps> = ({ item, activeTab, isExpanded
             </div>
         )
     };
-    
+
+    const handleScan = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        setIsScanning(true);
+        try {
+            const reader = new FileReader();
+            reader.onloadend = async () => {
+                const base64 = reader.result as string;
+                const extractedData = await extractDocumentData(base64, 'official');
+
+                if (extractedData) {
+                    if (extractedData.name) onEditingDataChange('name', extractedData.name);
+                    if (extractedData.number) onEditingDataChange('number', extractedData.number);
+                    if (extractedData.issueDate) onEditingDataChange('issueDate', formatDisplayDate(extractedData.issueDate));
+                    if (extractedData.expiryDate) onEditingDataChange('expiryDate', formatDisplayDate(extractedData.expiryDate));
+                    if (extractedData.issuePlace) onEditingDataChange('issuingAuthority', extractedData.issuePlace);
+                }
+                setIsScanning(false);
+            };
+            reader.readAsDataURL(file);
+        } catch (error) {
+            console.error("Scanning failed:", error);
+            setIsScanning(false);
+            alert("Failed to scan document. Please try again or fill manually.");
+        }
+    };
+
     const renderEditForm = () => {
         if (!editingData) return null;
         const data = editingData;
 
         return (
-            // Fix: Replaced spread props with explicit key and className to resolve IntrinsicAttributes error.
-            <form onSubmit={(e) => { e.preventDefault(); onSaveEdit(); }} key={editingData.id} className="space-y-3">
-                <datalist id="issuing-authority-suggestions">{suggestions.issuingAuthorities.map(s => <option key={s} value={s} />)}</datalist>
-                <datalist id="bank-name-suggestions">{suggestions.bankNames.map(s => <option key={s} value={s} />)}</datalist>
-                <datalist id="vehicle-name-suggestions">{suggestions.vehicleNames.map(s => <option key={s} value={s} />)}</datalist>
-                <datalist id="policy-name-suggestions">{suggestions.policyNames.map(s => <option key={s} value={s} />)}</datalist>
-                <datalist id="policy-provider-suggestions">{suggestions.policyProviders.map(s => <option key={s} value={s} />)}</datalist>
-                <datalist id="school-name-suggestions">{suggestions.schoolNames.map(s => <option key={s} value={s} />)}</datalist>
+            <div className="space-y-4">
+                {activeTab === 'officialDocuments' && (
+                    <div className="mb-4">
+                        <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleScan}
+                            className="hidden"
+                            ref={fileInputRef}
+                        />
+                        <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={isScanning}
+                            className="w-full py-2 px-4 bg-sky-500/10 border border-sky-500/30 rounded-lg text-sky-400 hover:bg-sky-500/20 transition-all flex items-center justify-center gap-2 group text-xs font-semibold"
+                        >
+                            {isScanning ? (
+                                <>
+                                    <div className="h-3 w-3 border-2 border-sky-400 border-t-transparent rounded-full animate-spin"></div>
+                                    <span>Scanning...</span>
+                                </>
+                            ) : (
+                                <>
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    </svg>
+                                    <span>Auto-Scan Doc</span>
+                                </>
+                            )}
+                        </button>
+                    </div>
+                )}
+                <form onSubmit={(e) => { e.preventDefault(); onSaveEdit(); }} key={editingData.id} className="space-y-3">
+                    <datalist id="issuing-authority-suggestions">{suggestions.issuingAuthorities.map(s => <option key={s} value={s} />)}</datalist>
+                    <datalist id="bank-name-suggestions">{suggestions.bankNames.map(s => <option key={s} value={s} />)}</datalist>
+                    <datalist id="vehicle-name-suggestions">{suggestions.vehicleNames.map(s => <option key={s} value={s} />)}</datalist>
+                    <datalist id="policy-name-suggestions">{suggestions.policyNames.map(s => <option key={s} value={s} />)}</datalist>
+                    <datalist id="policy-provider-suggestions">{suggestions.policyProviders.map(s => <option key={s} value={s} />)}</datalist>
+                    <datalist id="school-name-suggestions">{suggestions.schoolNames.map(s => <option key={s} value={s} />)}</datalist>
 
-                {activeTab === 'officialDocuments' && <div>
-                    {/* Fix: Added type assertions to access properties on the correct type within the union. */}
-                    <FormInput label="Document Name" placeholder="e.g., Indian Passport" value={(data as OfficialDocument).name} onChange={(e: any) => onEditingDataChange('name', e.target.value)} />
-                    <FormInput label="Document Number" value={(data as OfficialDocument).number || ''} onChange={(e: any) => onEditingDataChange('number', e.target.value)} />
-                    <FormInput label="Issuing Authority" placeholder="e.g., Govt. of India" value={(data as OfficialDocument).issuingAuthority || ''} onChange={(e: any) => onEditingDataChange('issuingAuthority', e.target.value)} list="issuing-authority-suggestions"/>
-                    <FormInput label="Google Drive Link" type="url" value={(data as OfficialDocument).url || ''} onChange={(e: any) => onEditingDataChange('url', e.target.value)} />
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <FormInput label="Issue Date" type="date" value={(data as OfficialDocument).issueDate || ''} onChange={(e: any) => onEditingDataChange('issueDate', e.target.value)} />
-                        <FormInput label="Expiry Date" type="date" value={(data as OfficialDocument).expiryDate || ''} onChange={(e: any) => onEditingDataChange('expiryDate', e.target.value)} />
-                    </div>
-                    <ReminderSection 
-                        item={data as OfficialDocument} 
-                        onDataChange={onEditingDataChange}
-                        idPrefix={`official_${data.id}`}
-                    />
-                </div>}
-                
-                {activeTab === 'bankAccounts' && <div className="space-y-3">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <FormInput label="Bank Name" value={(data as BankAccount).bankName} onChange={(e: any) => onEditingDataChange('bankName', e.target.value)} list="bank-name-suggestions"/>
-                        <FormSelect label="Account Type" value={(data as BankAccount).accountType || 'Savings'} onChange={(e: any) => onEditingDataChange('accountType', e.target.value)}>
-                            <option>Savings</option><option>NRE</option><option>NRO</option><option>Other</option>
-                        </FormSelect>
-                        <FormInput label="Account Number" value={(data as BankAccount).accountNumber || ''} onChange={(e: any) => onEditingDataChange('accountNumber', e.target.value)} />
-                        <FormInput label="IFSC Code" value={(data as BankAccount).ifscCode || ''} onChange={(e: any) => onEditingDataChange('ifscCode', e.target.value)} />
-                        <FormInput label="Customer ID" value={(data as BankAccount).customerId || ''} onChange={(e: any) => onEditingDataChange('customerId', e.target.value)} />
-                    </div>
-                    <FormInput label="Branch Address" value={(data as BankAccount).branchAddress || ''} onChange={(e: any) => onEditingDataChange('branchAddress', e.target.value)} />
-                    {/* Fix: Replaced spread syntax with explicit arguments in callback to avoid tuple type errors. */}
-                    <NestedDocsManager docs={(data as BankAccount).documents || []} onDocChange={(index, field, value) => onNestedDocChange('documents', index, field, value)} onAddDoc={() => onAddNestedDoc('documents')} onRemoveDoc={(index) => onRemoveNestedDoc('documents', index)} isEditing={true} nameSuggestions={COMMON_LINKED_DOCUMENT_NAMES} />
-                </div>}
+                    {activeTab === 'officialDocuments' && <div>
+                        {/* Fix: Added type assertions to access properties on the correct type within the union. */}
+                        <FormInput label="Document Name" placeholder="e.g., Indian Passport" value={(data as OfficialDocument).name} onChange={(e: any) => onEditingDataChange('name', e.target.value)} />
+                        <FormInput label="Document Number" value={(data as OfficialDocument).number || ''} onChange={(e: any) => onEditingDataChange('number', e.target.value)} />
+                        <FormInput label="Issuing Authority" placeholder="e.g., Govt. of India" value={(data as OfficialDocument).issuingAuthority || ''} onChange={(e: any) => onEditingDataChange('issuingAuthority', e.target.value)} list="issuing-authority-suggestions" />
+                        <FormInput label="Google Drive Link" type="url" value={(data as OfficialDocument).url || ''} onChange={(e: any) => onEditingDataChange('url', e.target.value)} />
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                                <label className="block text-xs text-gray-400 capitalize mb-1">Issue Date</label>
+                                <DatePicker
+                                    value={(data as OfficialDocument).issueDate || ''}
+                                    onChange={(val) => onEditingDataChange('issueDate', val)}
+                                    placeholder="dd/mm/yyyy"
+                                    className="w-full bg-gray-900/70 border border-sky-800/50 text-white px-3 py-2 rounded-md focus:outline-none focus:ring-1 focus:ring-sky-500 text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs text-gray-400 capitalize mb-1">Expiry Date</label>
+                                <DatePicker
+                                    value={(data as OfficialDocument).expiryDate || ''}
+                                    onChange={(val) => onEditingDataChange('expiryDate', val)}
+                                    placeholder="dd/mm/yyyy"
+                                    className="w-full bg-gray-900/70 border border-sky-800/50 text-white px-3 py-2 rounded-md focus:outline-none focus:ring-1 focus:ring-sky-500 text-sm"
+                                />
+                            </div>
+                        </div>
+                        <ReminderSection
+                            item={data as OfficialDocument}
+                            onDataChange={onEditingDataChange}
+                            idPrefix={`official_${data.id}`}
+                        />
+                    </div>}
 
-                {activeTab === 'properties' && <div className="space-y-3">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <FormInput label="Property Name" value={(data as Property).name} onChange={(e: any) => onEditingDataChange('name', e.target.value)} />
-                        <FormSelect label="Type" value={(data as Property).type} onChange={(e: any) => onEditingDataChange('type', e.target.value)}>
-                           <option>House</option><option>Apartment</option><option>Land</option>
-                        </FormSelect>
-                    </div>
-                    <FormInput label="Address" value={(data as Property).address} onChange={(e: any) => onEditingDataChange('address', e.target.value)} />
-                    {/* Fix: Replaced spread syntax with explicit arguments in callback to avoid tuple type errors. */}
-                    <NestedDocsManager docs={(data as Property).documents || []} onDocChange={(index, field, value) => onNestedDocChange('documents', index, field, value)} onAddDoc={() => onAddNestedDoc('documents')} onRemoveDoc={(index) => onRemoveNestedDoc('documents', index)} isEditing={true} nameSuggestions={COMMON_LINKED_DOCUMENT_NAMES} />
-                </div>}
+                    {activeTab === 'bankAccounts' && <div className="space-y-3">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <FormInput label="Bank Name" value={(data as BankAccount).bankName} onChange={(e: any) => onEditingDataChange('bankName', e.target.value)} list="bank-name-suggestions" />
+                            <FormSelect label="Account Type" value={(data as BankAccount).accountType || 'Savings'} onChange={(e: any) => onEditingDataChange('accountType', e.target.value)}>
+                                <option>Savings</option><option>NRE</option><option>NRO</option><option>Other</option>
+                            </FormSelect>
+                            <FormInput label="Account Number" value={(data as BankAccount).accountNumber || ''} onChange={(e: any) => onEditingDataChange('accountNumber', e.target.value)} />
+                            <FormInput label="IFSC Code" value={(data as BankAccount).ifscCode || ''} onChange={(e: any) => onEditingDataChange('ifscCode', e.target.value)} />
+                            <FormInput label="Customer ID" value={(data as BankAccount).customerId || ''} onChange={(e: any) => onEditingDataChange('customerId', e.target.value)} />
+                        </div>
+                        <FormInput label="Branch Address" value={(data as BankAccount).branchAddress || ''} onChange={(e: any) => onEditingDataChange('branchAddress', e.target.value)} />
+                        <NestedDocsManager docs={(data as BankAccount).documents || []} onDocChange={(index, field, value) => onNestedDocChange('documents', index, field, value)} onAddDoc={() => onAddNestedDoc('documents')} onRemoveDoc={(index) => onRemoveNestedDoc('documents', index)} isEditing={true} nameSuggestions={COMMON_LINKED_DOCUMENT_NAMES} />
+                    </div>}
 
-                {activeTab === 'vehicles' && <div className="space-y-3">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <FormInput label="Vehicle Name" value={(data as Vehicle).name || ''} onChange={(e: any) => onEditingDataChange('name', e.target.value)} list="vehicle-name-suggestions"/>
-                         <FormSelect label="Type" value={(data as Vehicle).type || 'Car'} onChange={(e: any) => onEditingDataChange('type', e.target.value)}>
-                            <option>Car</option><option>Bike</option>
-                        </FormSelect>
-                    </div>
-                    <FormInput label="Registration Number" value={(data as Vehicle).registrationNumber || ''} onChange={(e: any) => onEditingDataChange('registrationNumber', e.target.value)} />
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <FormInput label="Chassis Number" value={(data as Vehicle).chassisNumber || ''} onChange={(e: any) => onEditingDataChange('chassisNumber', e.target.value)} />
-                        <FormInput label="Engine Number" value={(data as Vehicle).engineNumber || ''} onChange={(e: any) => onEditingDataChange('engineNumber', e.target.value)} />
-                    </div>
-                    {/* Fix: Replaced spread syntax with explicit arguments in callback to avoid tuple type errors. */}
-                    <NestedDocsManager docs={(data as Vehicle).documents || []} onDocChange={(index, field, value) => onNestedDocChange('documents', index, field, value)} onAddDoc={() => onAddNestedDoc('documents')} onRemoveDoc={(index) => onRemoveNestedDoc('documents', index)} isEditing={true} nameSuggestions={COMMON_LINKED_DOCUMENT_NAMES} />
-                </div>}
+                    {activeTab === 'properties' && <div className="space-y-3">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <FormInput label="Property Name" value={(data as Property).name} onChange={(e: any) => onEditingDataChange('name', e.target.value)} />
+                            <FormSelect label="Type" value={(data as Property).type} onChange={(e: any) => onEditingDataChange('type', e.target.value)}>
+                                <option>House</option><option>Apartment</option><option>Land</option>
+                            </FormSelect>
+                        </div>
+                        <FormInput label="Address" value={(data as Property).address} onChange={(e: any) => onEditingDataChange('address', e.target.value)} />
+                        <NestedDocsManager docs={(data as Property).documents || []} onDocChange={(index, field, value) => onNestedDocChange('documents', index, field, value)} onAddDoc={() => onAddNestedDoc('documents')} onRemoveDoc={(index) => onRemoveNestedDoc('documents', index)} isEditing={true} nameSuggestions={COMMON_LINKED_DOCUMENT_NAMES} />
+                    </div>}
 
-                {activeTab === 'policies' && <div className="space-y-3">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <FormInput label="Policy Name" value={(data as Policy).policyName} onChange={(e: any) => onEditingDataChange('policyName', e.target.value)} list="policy-name-suggestions"/>
-                        <FormSelect label="Type" value={(data as Policy).type} onChange={(e: any) => onEditingDataChange('type', e.target.value)}>
-                            <option>Life</option><option>Health</option><option>Investment</option><option>Vehicle</option><option>Other</option>
-                        </FormSelect>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <FormInput label="Policy Number" value={(data as Policy).policyNumber || ''} onChange={(e: any) => onEditingDataChange('policyNumber', e.target.value)} />
-                       <FormInput label="Provider" value={(data as Policy).provider || ''} onChange={(e: any) => onEditingDataChange('provider', e.target.value)} list="policy-provider-suggestions"/>
-                    </div>
-                    {/* Fix: Replaced spread syntax with explicit arguments in callback to avoid tuple type errors. */}
-                   <NestedDocsManager docs={(data as Policy).documents || []} onDocChange={(index, field, value) => onNestedDocChange('documents', index, field, value)} onAddDoc={() => onAddNestedDoc('documents')} onRemoveDoc={(index) => onRemoveNestedDoc('documents', index)} isEditing={true} nameSuggestions={COMMON_LINKED_DOCUMENT_NAMES} />
-                </div>}
+                    {activeTab === 'vehicles' && <div className="space-y-3">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <FormInput label="Vehicle Name" value={(data as Vehicle).name || ''} onChange={(e: any) => onEditingDataChange('name', e.target.value)} list="vehicle-name-suggestions" />
+                            <FormSelect label="Type" value={(data as Vehicle).type || 'Car'} onChange={(e: any) => onEditingDataChange('type', e.target.value)}>
+                                <option>Car</option><option>Bike</option>
+                            </FormSelect>
+                        </div>
+                        <FormInput label="Registration Number" value={(data as Vehicle).registrationNumber || ''} onChange={(e: any) => onEditingDataChange('registrationNumber', e.target.value)} />
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <FormInput label="Chassis Number" value={(data as Vehicle).chassisNumber || ''} onChange={(e: any) => onEditingDataChange('chassisNumber', e.target.value)} />
+                            <FormInput label="Engine Number" value={(data as Vehicle).engineNumber || ''} onChange={(e: any) => onEditingDataChange('engineNumber', e.target.value)} />
+                        </div>
+                        <NestedDocsManager docs={(data as Vehicle).documents || []} onDocChange={(index, field, value) => onNestedDocChange('documents', index, field, value)} onAddDoc={() => onAddNestedDoc('documents')} onRemoveDoc={(index) => onRemoveNestedDoc('documents', index)} isEditing={true} nameSuggestions={COMMON_LINKED_DOCUMENT_NAMES} />
+                    </div>}
 
-                {activeTab === 'educationRecords' && <div className="space-y-3">
-                     <FormInput label="Institution Name" placeholder="e.g., Sathyabama University" value={(data as EducationRecord).name} onChange={(e: any) => onEditingDataChange('name', e.target.value)} list="school-name-suggestions" />
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <FormInput label="Year" placeholder="e.g., 2005-2009" value={(data as EducationRecord).year} onChange={(e: any) => onEditingDataChange('year', e.target.value)} />
-                        <FormInput label="Rank / Grade" placeholder="e.g., Distinction" value={(data as EducationRecord).grade} onChange={(e: any) => onEditingDataChange('grade', e.target.value)} />
-                    </div>
-                    {/* Fix: Replaced spread syntax with explicit arguments in callback to avoid tuple type errors. */}
-                    <NestedDocsManager docs={(data as EducationRecord).documents || []} onDocChange={(index, field, value) => onNestedDocChange('documents', index, field, value)} onAddDoc={() => onAddNestedDoc('documents')} onRemoveDoc={(index) => onRemoveNestedDoc('documents', index)} isEditing={true} nameSuggestions={COMMON_LINKED_DOCUMENT_NAMES} />
-                </div>}
+                    {activeTab === 'policies' && <div className="space-y-3">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <FormInput label="Policy Name" value={(data as Policy).policyName} onChange={(e: any) => onEditingDataChange('policyName', e.target.value)} list="policy-name-suggestions" />
+                            <FormSelect label="Type" value={(data as Policy).type} onChange={(e: any) => onEditingDataChange('type', e.target.value)}>
+                                <option>Life</option><option>Health</option><option>Investment</option><option>Vehicle</option><option>Other</option>
+                            </FormSelect>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <FormInput label="Policy Number" value={(data as Policy).policyNumber || ''} onChange={(e: any) => onEditingDataChange('policyNumber', e.target.value)} />
+                            <FormInput label="Provider" value={(data as Policy).provider || ''} onChange={(e: any) => onEditingDataChange('provider', e.target.value)} list="policy-provider-suggestions" />
+                        </div>
+                        <NestedDocsManager docs={(data as Policy).documents || []} onDocChange={(index, field, value) => onNestedDocChange('documents', index, field, value)} onAddDoc={() => onAddNestedDoc('documents')} onRemoveDoc={(index) => onRemoveNestedDoc('documents', index)} isEditing={true} nameSuggestions={COMMON_LINKED_DOCUMENT_NAMES} />
+                    </div>}
 
-                <div className="flex justify-end gap-2 mt-4 pt-4 border-t border-sky-900/50">
-                    <button type="button" onClick={onCancelEdit} className="text-sm font-medium px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-300 transition-colors">Cancel</button>
-                    <button type="submit" className="text-sm font-medium px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-600 text-white transition-colors">Save Changes</button>
-                </div>
-            </form>
+                    {activeTab === 'educationRecords' && <div className="space-y-3">
+                        <FormInput label="Institution Name" placeholder="e.g., Sathyabama University" value={(data as EducationRecord).name} onChange={(e: any) => onEditingDataChange('name', e.target.value)} list="school-name-suggestions" />
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <FormInput label="Year" placeholder="e.g., 2005-2009" value={(data as EducationRecord).year} onChange={(e: any) => onEditingDataChange('year', e.target.value)} />
+                            <FormInput label="Rank / Grade" placeholder="e.g., Distinction" value={(data as EducationRecord).grade} onChange={(e: any) => onEditingDataChange('grade', e.target.value)} />
+                        </div>
+                        <NestedDocsManager docs={(data as EducationRecord).documents || []} onDocChange={(index, field, value) => onNestedDocChange('documents', index, field, value)} onAddDoc={() => onAddNestedDoc('documents')} onRemoveDoc={(index) => onRemoveNestedDoc('documents', index)} isEditing={true} nameSuggestions={COMMON_LINKED_DOCUMENT_NAMES} />
+                    </div>}
+
+                    <div className="flex justify-end gap-2 mt-4 pt-4 border-t border-sky-900/50">
+                        <button type="button" onClick={onCancelEdit} className="text-sm font-medium px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-300 transition-colors">Cancel</button>
+                        <button type="submit" className="text-sm font-medium px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-600 text-white transition-colors">Save Changes</button>
+                    </div>
+                </form>
+            </div>
         )
     };
-
 
     return (
         <div className="bg-gray-800/50 rounded-lg border border-sky-900/50 transition-all duration-300">
@@ -534,14 +619,14 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
         };
         fetchSuggestions();
     }, [isOpen]);
-    
+
 
     useEffect(() => {
         if (isOpen) {
             setLocalMember(JSON.parse(JSON.stringify(member)));
         }
     }, [isOpen, member]);
-    
+
     useEffect(() => {
         if (activeTab) {
             setExpandedItemId(null);
@@ -553,7 +638,7 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
         setIsSaving(true);
         try {
             const finalMemberData = { ...localMember };
-            
+
             const newSuggestions: Partial<Suggestions> = {
                 bankNames: [], vehicleNames: [], issuingAuthorities: [], policyProviders: [], policyNames: [], schoolNames: [],
             };
@@ -563,26 +648,36 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
                     target.push(newValue);
                 }
             };
-            
+
             // Finalize IDs and collect new suggestions
+            // AND Parse dates back to ISO
             TABS.forEach(tab => {
                 const category = tab.key;
                 if (Array.isArray(finalMemberData[category])) {
                     // Fix: Added 'as any' to resolve complex type assignment error between Item[] and specific document array types.
                     finalMemberData[category] = (finalMemberData[category] as Item[]).map((item: Item) => {
-                         const finalItem = { ...item };
-                         if (item.id.startsWith('new_')) {
+                        const finalItem = { ...item } as any;
+
+                        // Parse root level dates
+                        if (finalItem.issueDate) finalItem.issueDate = parseDisplayDate(finalItem.issueDate);
+                        if (finalItem.expiryDate) finalItem.expiryDate = parseDisplayDate(finalItem.expiryDate);
+
+                        if (item.id.startsWith('new_')) {
                             finalItem.id = `${category}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-                         }
-                         if ('documents' in finalItem && Array.isArray(finalItem.documents)) {
-                             finalItem.documents = (finalItem.documents as LinkedDocument[]).map(doc => {
+                        }
+                        if ('documents' in finalItem && Array.isArray(finalItem.documents)) {
+                            finalItem.documents = (finalItem.documents as LinkedDocument[]).map(doc => {
+                                const finalDoc = { ...doc };
+                                if (finalDoc.issueDate) finalDoc.issueDate = parseDisplayDate(finalDoc.issueDate);
+                                if (finalDoc.expiryDate) finalDoc.expiryDate = parseDisplayDate(finalDoc.expiryDate);
+
                                 if (doc.id.startsWith('new_')) {
-                                    return { ...doc, id: `doc_${Date.now()}_${Math.random().toString(36).substring(2, 9)}` };
+                                    finalDoc.id = `doc_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
                                 }
-                                return doc;
-                             });
-                         }
-                         // Collect suggestions
+                                return finalDoc;
+                            });
+                        }
+                        // Collect suggestions
                         if (category === 'bankAccounts') collectNewSuggestion((item as BankAccount).bankName, suggestions.bankNames, newSuggestions.bankNames!);
                         if (category === 'vehicles') collectNewSuggestion((item as Vehicle).name, suggestions.vehicleNames, newSuggestions.vehicleNames!);
                         if (category === 'officialDocuments') collectNewSuggestion((item as OfficialDocument).issuingAuthority, suggestions.issuingAuthorities, newSuggestions.issuingAuthorities!);
@@ -591,16 +686,16 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
                             collectNewSuggestion((item as Policy).policyName, suggestions.policyNames, newSuggestions.policyNames!);
                         }
                         if (category === 'educationRecords') collectNewSuggestion((item as EducationRecord).name, suggestions.schoolNames, newSuggestions.schoolNames!);
-                         return finalItem;
+                        return finalItem;
                     }) as any;
                 }
             });
-            
+
             // Fire and forget suggestion update
             if (Object.values(newSuggestions).some(arr => arr!.length > 0)) {
                 updateSuggestions(newSuggestions);
             }
-            
+
             await onSave(finalMemberData);
         } finally {
             setIsSaving(false);
@@ -623,7 +718,7 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
         }
         setEditingItem(null);
     };
-    
+
     const handleSaveEdit = () => {
         if (!editingItem) return;
         setLocalMember(prev => ({
@@ -641,7 +736,7 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
             if (editingItem?.id === id) setEditingItem(null);
         }
     };
-    
+
     const handleAddNew = () => {
         let newItem: Item;
         const baseItem = { id: `new_item_${Date.now()}` };
@@ -678,7 +773,7 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
         const currentDocs = (editingItem as any)[docCat] || [];
         setEditingItem(prev => prev ? { ...prev, [docCat]: currentDocs.filter((_: any, i: number) => i !== docIndex) } : null);
     };
-    
+
     const handleReminderSetToggle = (itemId: string) => {
         setLocalMember(prev => ({
             ...prev,
@@ -693,7 +788,7 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
             const newMemberState = JSON.parse(JSON.stringify(prev));
             const items = (newMemberState[activeTab] || []) as Item[];
             const itemIndex = items.findIndex(i => i.id === itemId);
-            
+
             if (itemIndex > -1) {
                 const item = items[itemIndex] as any;
                 const docs = (item[docCat] || []) as LinkedDocument[];
@@ -712,12 +807,12 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
     const renderListView = () => {
         const items = localMember[activeTab] || [];
         return (
-             <div className="space-y-3">
-                 {isEditMode && (
+            <div className="space-y-3">
+                {isEditMode && (
                     <button type="button" onClick={handleAddNew} className="w-full text-sm font-semibold py-2 px-4 rounded-lg bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 transition-colors">
                         + Add New Entry
                     </button>
-                 )}
+                )}
                 {items.length === 0 && <p className="text-center text-gray-500 pt-8">No documents added in this category yet.</p>}
                 {items.map((item: Item) => (
                     <DocumentItem
@@ -747,12 +842,12 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
             </div>
         );
     }
-    
+
     if (!isOpen) return null;
 
     return (
         <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-[60] p-4" onClick={onClose}>
-             <style>{`
+            <style>{`
                 .hide-scrollbar::-webkit-scrollbar { display: none; }
                 .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
             `}</style>
@@ -764,22 +859,22 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
                     </div>
                     <button onClick={onClose} className="p-2 rounded-full text-gray-400 hover:bg-gray-700 hover:text-white transition-colors"><CloseIcon /></button>
                 </header>
-                
+
                 <div className="flex flex-col md:flex-row flex-grow overflow-hidden">
                     {/* Responsive Navigation */}
                     <nav className="w-full md:w-48 border-b md:border-b-0 md:border-r border-sky-900/50 p-2 shrink-0 md:shrink-0 overflow-hidden">
                         <ul className="flex flex-row md:flex-col md:space-y-1 space-x-1 md:space-x-0 overflow-x-auto whitespace-nowrap hide-scrollbar">
-                           {TABS.map(tab => (
-                               <li key={tab.key} className="shrink-0">
-                                   <button 
-                                     onClick={() => setActiveTab(tab.key)}
-                                     className={`w-full flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-md text-left transition-colors ${activeTab === tab.key ? 'bg-sky-500/20 text-sky-300' : 'text-gray-300 hover:bg-gray-700/50'}`}
-                                   >
-                                       {tab.icon}
-                                       <span>{tab.name}</span>
-                                   </button>
-                               </li>
-                           ))}
+                            {TABS.map(tab => (
+                                <li key={tab.key} className="shrink-0">
+                                    <button
+                                        onClick={() => setActiveTab(tab.key)}
+                                        className={`w-full flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-md text-left transition-colors ${activeTab === tab.key ? 'bg-sky-500/20 text-sky-300' : 'text-gray-300 hover:bg-gray-700/50'}`}
+                                    >
+                                        {tab.icon}
+                                        <span>{tab.name}</span>
+                                    </button>
+                                </li>
+                            ))}
                         </ul>
                     </nav>
 
@@ -787,13 +882,13 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
                         {renderListView()}
                     </main>
                 </div>
-                
+
                 <footer className="p-4 border-t border-sky-900/50 flex justify-end gap-4 shrink-0 bg-black/50">
                     <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg text-gray-300 bg-gray-700 hover:bg-gray-600 transition-colors">Close</button>
                     {isEditMode && (
-                      <button type="button" onClick={handleFinalSave} disabled={isSaving} className="px-4 py-2 rounded-lg text-white bg-sky-500 hover:bg-sky-600 transition-colors font-semibold disabled:opacity-50">
-                          {isSaving ? 'Saving...' : 'Save All Changes'}
-                      </button>
+                        <button type="button" onClick={handleFinalSave} disabled={isSaving} className="px-4 py-2 rounded-lg text-white bg-sky-500 hover:bg-sky-600 transition-colors font-semibold disabled:opacity-50">
+                            {isSaving ? 'Saving...' : 'Save All Changes'}
+                        </button>
                     )}
                 </footer>
             </div>

@@ -4,7 +4,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useEditMode } from '../contexts/EditModeContext';
 import type { ContactInfo, VesselExperience } from '../types';
 import ProfileEditModal from './ProfileEditModal';
-import { convertGoogleDriveLink } from '../utils';
+import { convertGoogleDriveLink, formatDisplayDate, parseDisplayDate, autoMaskDate } from '../utils';
+import DatePicker from './DatePicker';
 import { firestore } from '../services/firebase';
 
 
@@ -57,6 +58,19 @@ const calculateDaysBetween = (start: Date, end: Date): number => {
 };
 
 
+/**
+ * Formats a Date object into a "YYYY-MM-DD" string using local time components.
+ * @param date The date to format.
+ * @returns The date string in "YYYY-MM-DD" format.
+ */
+const formatDateLocal = (date: Date): string => {
+    const year = date.getFullYear();
+    const month = (date.getMonth() + 1).toString().padStart(2, '0');
+    const day = date.getDate().toString().padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
+
 // --- NRI MODAL COMPONENT ---
 const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPublish: (result: any) => void; }> = ({ isOpen, onClose, onPublish }) => {
     const { user } = useAuth();
@@ -95,8 +109,8 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
         contracts.forEach(v => {
             const contractInfo = dates[v.id];
             if (contractInfo && contractInfo.flyOutDate && contractInfo.flyInDate) {
-                let periodStart = parseDateStringLocal(contractInfo.flyOutDate);
-                let periodEnd = parseDateStringLocal(contractInfo.flyInDate);
+                let periodStart = parseDateStringLocal(parseDisplayDate(contractInfo.flyOutDate));
+                let periodEnd = parseDateStringLocal(parseDisplayDate(contractInfo.flyInDate));
                 if (periodStart < fy.start) periodStart = fy.start;
                 if (periodEnd > fy.end) periodEnd = fy.end;
                 if (periodEnd >= periodStart) {
@@ -106,16 +120,16 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
         });
         return totalDaysOutside;
     };
-    
+
     const calculateAndDecideNextStep = useCallback((dates: Record<string, any>, completedContracts: VesselExperience[], ongoing: VesselExperience | null, fy: { start: Date, end: Date, display: string }) => {
         const completedDays = calculateDaysOutsideIndia(dates, completedContracts, fy);
         setDaysFromCompleted(completedDays);
 
         const baseResult = {
-             fyStart: fy.start.toISOString(),
-             fyEnd: fy.end.toISOString(),
-             fyDisplay: fy.display,
-             daysFromPastContracts: completedDays,
+            fyStart: formatDateLocal(fy.start),
+            fyEnd: formatDateLocal(fy.end),
+            fyDisplay: fy.display,
+            daysFromPastContracts: completedDays,
         };
 
         if (completedDays >= 183) {
@@ -138,10 +152,10 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
                 const todayLocal = getTodayLocal();
                 let currentContractStart = parseDateStringLocal(ongoing.flyOutDate);
                 if (currentContractStart < fy.start) currentContractStart = fy.start;
-                
+
                 const daysInCurrentContract = calculateDaysBetween(currentContractStart, todayLocal > fy.end ? fy.end : todayLocal);
                 const totalDaysSoFar = completedDays + daysInCurrentContract;
-                
+
                 const onboardResult = {
                     ...baseResult,
                     calculationType: 'onboard',
@@ -173,9 +187,9 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
             const today = new Date();
             const currentMonth = today.getMonth(); // 0-11
             const currentYear = today.getFullYear();
-            
+
             const startYear = currentMonth >= 3 ? currentYear : currentYear - 1;
-            
+
             return {
                 start: new Date(startYear, 3, 1),
                 end: new Date(startYear + 1, 2, 31),
@@ -194,9 +208,9 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
             try {
                 const vesselsCollection = await firestore.collection(`users/${user.uid}/vessels`).get();
                 const allVessels = vesselsCollection.docs.map(doc => ({ id: doc.id, ...doc.data() } as VesselExperience));
-                
+
                 const todayLocal = getTodayLocal();
-                
+
                 const relevantContracts = allVessels.filter(v => {
                     const start = v.serviceStart ? parseDateStringLocal(v.serviceStart) : new Date('1970-01-01');
                     const end = v.serviceEnd ? parseDateStringLocal(v.serviceEnd) : new Date('2999-12-31');
@@ -205,7 +219,7 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
 
                 const completedInFy = relevantContracts.filter(v => v.serviceEnd && parseDateStringLocal(v.serviceEnd) < todayLocal);
                 const ongoingInFy = relevantContracts.find(v => !v.serviceEnd || parseDateStringLocal(v.serviceEnd) >= todayLocal);
-                
+
                 setInitialContracts({ completed: completedInFy, ongoing: ongoingInFy || null });
                 setFyCompletedContracts(completedInFy);
                 setOngoingContract(ongoingInFy || null);
@@ -215,7 +229,7 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
                     initialDates[v.id] = { flyOutDate: v.flyOutDate, flyInDate: v.flyInDate };
                 });
                 setContractDates(initialDates);
-                
+
                 setStep('summary');
 
             } catch (error) {
@@ -226,8 +240,8 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
 
         fetchData();
     }, [isOpen, user]);
-    
-     const handleSummaryContinue = () => {
+
+    const handleSummaryContinue = () => {
         const needsDateCollection = fyCompletedContracts.some(v => !contractDates[v.id]?.flyOutDate || !contractDates[v.id]?.flyInDate);
         if (needsDateCollection) {
             setStep('collectDates');
@@ -237,7 +251,7 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
             }
         }
     };
-    
+
     const handleDatesCollected = () => {
         for (const contract of fyCompletedContracts) {
             if (!contractDates[contract.id]?.flyOutDate || !contractDates[contract.id]?.flyInDate) {
@@ -249,22 +263,22 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
             calculateAndDecideNextStep(contractDates, fyCompletedContracts, ongoingContract, financialYear);
         }
     };
-    
+
     const handleChoiceSelected = (choice: 'onboard' | 'vacation') => {
         setUserChoice(choice);
         if (choice === 'onboard') {
             setStep('onboardDatePrompt');
         } else if (financialYear) {
-             const baseResult = {
-                fyStart: financialYear.start.toISOString(),
-                fyEnd: financialYear.end.toISOString(),
+            const baseResult = {
+                fyStart: formatDateLocal(financialYear.start),
+                fyEnd: formatDateLocal(financialYear.end),
                 fyDisplay: financialYear.display,
                 daysFromPastContracts: daysFromCompleted,
             };
 
             const daysNeeded = 183 - daysFromCompleted;
             if (daysNeeded <= 0) {
-                 setResult({ ...baseResult, calculationType: 'error', title: "Error", message: `Calculation error, days already completed.`, daysCompleted: daysFromCompleted, daysFromPast: daysFromCompleted, daysFromCurrent: 0, type: 'info' });
+                setResult({ ...baseResult, calculationType: 'error', title: "Error", message: `Calculation error, days already completed.`, daysCompleted: daysFromCompleted, daysFromPast: daysFromCompleted, daysFromCurrent: 0, type: 'info' });
             } else {
                 const latestFlyOutDate = new Date(financialYear.end.getTime());
                 latestFlyOutDate.setDate(financialYear.end.getDate() - (daysNeeded - 1));
@@ -286,9 +300,9 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
 
     const handleOnboardDateSubmit = () => {
         if (!currentFlyOutDate || !financialYear) return;
-        
+
         const todayLocal = getTodayLocal();
-        let currentContractStart = parseDateStringLocal(currentFlyOutDate);
+        let currentContractStart = parseDateStringLocal(parseDisplayDate(currentFlyOutDate));
         if (currentContractStart < financialYear.start) currentContractStart = financialYear.start;
 
         const daysInCurrentContract = calculateDaysBetween(currentContractStart, todayLocal > financialYear.end ? financialYear.end : todayLocal);
@@ -296,8 +310,8 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
 
         const onboardResult = {
             calculationType: 'onboard',
-            fyStart: financialYear.start.toISOString(),
-            fyEnd: financialYear.end.toISOString(),
+            fyStart: formatDateLocal(financialYear.start),
+            fyEnd: formatDateLocal(financialYear.end),
             fyDisplay: financialYear.display,
             daysFromPastContracts: daysFromCompleted,
             currentContractFlyOutDate: currentFlyOutDate,
@@ -339,7 +353,7 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
                                 </ul>
                             </div>
                         )}
-                         {initialContracts.ongoing && (
+                        {initialContracts.ongoing && (
                             <div>
                                 <h4 className="font-semibold text-sky-400 text-sm mt-2">Ongoing Contract</h4>
                                 <ul className="list-disc list-inside text-gray-300 text-sm pl-2">
@@ -347,9 +361,9 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
                                 </ul>
                             </div>
                         )}
-                         {initialContracts.completed.length === 0 && !initialContracts.ongoing && (
+                        {initialContracts.completed.length === 0 && !initialContracts.ongoing && (
                             <p className="text-gray-500 text-sm text-center py-4">No contracts found in this financial year.</p>
-                         )}
+                        )}
                     </div>
                     <button onClick={handleSummaryContinue} className="w-full mt-6 bg-sky-500 text-white font-semibold px-6 py-2.5 rounded-lg hover:bg-sky-600 transition-colors">Continue</button>
                 </div>
@@ -365,11 +379,21 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
                                 <div className="grid grid-cols-2 gap-2 mt-2">
                                     <div>
                                         <label className="text-xs text-gray-400">Fly out date</label>
-                                        <input placeholder="dd-mm-yyyy" type="date" value={contractDates[v.id]?.flyOutDate || ''} onChange={e => setContractDates(p => ({...p, [v.id]: {...p[v.id], flyOutDate: e.target.value}}))} className="w-full bg-gray-900/70 border border-sky-800/50 text-white px-2 py-1.5 rounded-md text-sm" />
+                                        <DatePicker
+                                            value={contractDates[v.id]?.flyOutDate || ''}
+                                            onChange={val => setContractDates(p => ({ ...p, [v.id]: { ...p[v.id], flyOutDate: val } }))}
+                                            placeholder="dd/mm/yyyy"
+                                            className="w-full bg-gray-900/70 border border-sky-800/50 text-white px-2 py-1.5 rounded-md text-sm"
+                                        />
                                     </div>
                                     <div>
                                         <label className="text-xs text-gray-400">Fly in date</label>
-                                        <input placeholder="dd-mm-yyyy" type="date" value={contractDates[v.id]?.flyInDate || ''} onChange={e => setContractDates(p => ({...p, [v.id]: {...p[v.id], flyInDate: e.target.value}}))} className="w-full bg-gray-900/70 border border-sky-800/50 text-white px-2 py-1.5 rounded-md text-sm" />
+                                        <DatePicker
+                                            value={contractDates[v.id]?.flyInDate || ''}
+                                            onChange={val => setContractDates(p => ({ ...p, [v.id]: { ...p[v.id], flyInDate: val } }))}
+                                            placeholder="dd/mm/yyyy"
+                                            className="w-full bg-gray-900/70 border border-sky-800/50 text-white px-2 py-1.5 rounded-md text-sm"
+                                        />
                                     </div>
                                 </div>
                             </div>
@@ -381,9 +405,9 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
             case 'choicePrompt': return (
                 <div className="p-6 text-center">
                     <h3 className="text-lg font-bold text-white mb-2">What would you like to calculate?</h3>
-                     <p className="text-sm text-gray-400 mb-6">
-                        {daysFromCompleted > 0 
-                            ? `You have ${daysFromCompleted} days from ${fyCompletedContracts.length} completed contract(s). Select an option to continue.` 
+                    <p className="text-sm text-gray-400 mb-6">
+                        {daysFromCompleted > 0
+                            ? `You have ${daysFromCompleted} days from ${fyCompletedContracts.length} completed contract(s). Select an option to continue.`
                             : 'To calculate your NRI status, please select your current situation.'}
                     </p>
                     <div className="flex flex-col sm:flex-row gap-4">
@@ -393,79 +417,72 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
                 </div>
             );
             case 'onboardDatePrompt': return (
-                 <div className="p-6">
+                <div className="p-6">
                     <h3 className="text-lg font-bold text-white mb-2">Current Contract</h3>
                     <p className="text-sm text-gray-400 mb-4">
                         {ongoingContract ? `When did you fly out for your contract on ${ongoingContract.name}?` : 'When did you fly out for your current ongoing contract?'}
                     </p>
-                    <input placeholder="dd-mm-yyyy" type="date" value={currentFlyOutDate} onChange={e => setCurrentFlyOutDate(e.target.value)} className="w-full bg-gray-900/70 border border-sky-800/50 text-white px-3 py-2 rounded-md text-sm mb-4" />
+                    <DatePicker
+                        value={currentFlyOutDate || ''}
+                        onChange={val => setCurrentFlyOutDate(val)}
+                        placeholder="dd/mm/yyyy"
+                        className="w-full bg-gray-900/70 border border-sky-800/50 text-white px-3 py-2 rounded-md text-sm mb-4"
+                    />
                     <button onClick={handleOnboardDateSubmit} disabled={!currentFlyOutDate} className="w-full bg-sky-500 text-white font-semibold px-6 py-2.5 rounded-lg hover:bg-sky-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">Confirm & Calculate</button>
-                 </div>
+                </div>
             );
             case 'result':
                 const progress = Math.min(100, (Math.floor(result.daysCompleted) / 183) * 100);
                 return (
-                 <div className="p-6 text-center">
-                    {result.type === 'success' ? <CheckCircleIcon/> : <InfoIcon/>}
-                    <h3 className="text-xl font-bold text-white mb-2">{result.title}</h3>
-                    <p className="text-gray-300 mb-6">{result.message}</p>
-                     <div className="bg-gray-800/50 rounded-lg p-3 text-left space-y-2 mb-6">
-                        <div className="flex justify-between text-sm">
-                            <span className="text-gray-400">From Completed Contracts:</span>
-                            <span className="font-semibold text-white">{Math.floor(result.daysFromPast)} days</span>
+                    <div className="p-6 text-center">
+                        {result.type === 'success' ? <CheckCircleIcon /> : <InfoIcon />}
+                        <h3 className="text-xl font-bold text-white mb-2">{result.title}</h3>
+                        <p className="text-gray-300 mb-6">{result.message}</p>
+                        <div className="bg-gray-800/50 rounded-lg p-3 text-left space-y-2 mb-6">
+                            <div className="flex justify-between text-sm">
+                                <span className="text-gray-400">From Completed Contracts:</span>
+                                <span className="font-semibold text-white">{Math.floor(result.daysFromPast)} days</span>
+                            </div>
+                            <div className="flex justify-between text-sm">
+                                <span className="text-gray-400">From Current Period:</span>
+                                <span className="font-semibold text-white">{Math.floor(result.daysFromCurrent)} days</span>
+                            </div>
+                            <div className="pt-2 border-t border-sky-800/50 flex justify-between text-base">
+                                <span className="text-sky-300 font-bold">Total Accumulated:</span>
+                                <span className="font-bold text-sky-300">{Math.floor(result.daysCompleted)} days</span>
+                            </div>
                         </div>
-                         <div className="flex justify-between text-sm">
-                            <span className="text-gray-400">From Current Period:</span>
-                            <span className="font-semibold text-white">{Math.floor(result.daysFromCurrent)} days</span>
+                        <div className="bg-gray-700 rounded-full h-4 w-full mb-2">
+                            <div style={{ width: `${progress}%` }} className="bg-sky-500 h-4 rounded-full transition-all duration-500"></div>
                         </div>
-                        <div className="pt-2 border-t border-sky-800/50 flex justify-between text-base">
-                            <span className="text-sky-300 font-bold">Total Accumulated:</span>
-                            <span className="font-bold text-sky-300">{Math.floor(result.daysCompleted)} days</span>
+                        <p className="text-sm font-semibold text-white">{Math.floor(result.daysCompleted)} / 183 days completed</p>
+                        <div className="flex flex-col sm:flex-row gap-4 mt-6">
+                            <button onClick={resetState} className="w-full bg-gray-700 hover:bg-gray-600 text-white font-semibold px-6 py-2.5 rounded-lg transition-colors">
+                                Close
+                            </button>
+                            <button
+                                onClick={() => {
+                                    onPublish(result);
+                                    resetState(); // This calls onClose()
+                                }}
+                                className="w-full bg-sky-500 hover:bg-sky-600 text-white font-semibold px-6 py-2.5 rounded-lg transition-colors"
+                            >
+                                Publish to Homepage
+                            </button>
                         </div>
                     </div>
-                    <div className="bg-gray-700 rounded-full h-4 w-full mb-2">
-                        <div style={{width: `${progress}%`}} className="bg-sky-500 h-4 rounded-full transition-all duration-500"></div>
-                    </div>
-                    <p className="text-sm font-semibold text-white">{Math.floor(result.daysCompleted)} / 183 days completed</p>
-                    <div className="flex flex-col sm:flex-row gap-4 mt-6">
-                       <button onClick={resetState} className="w-full bg-gray-700 hover:bg-gray-600 text-white font-semibold px-6 py-2.5 rounded-lg transition-colors">
-                           Close
-                       </button>
-                       <button
-                           onClick={() => {
-                               onPublish(result);
-                               resetState(); // This calls onClose()
-                           }}
-                           className="w-full bg-sky-500 hover:bg-sky-600 text-white font-semibold px-6 py-2.5 rounded-lg transition-colors"
-                       >
-                           Publish to Homepage
-                       </button>
-                    </div>
-                 </div>
-            );
+                );
             default: return null;
         }
     };
-    
+
     if (!isOpen) return null;
 
     return (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4" onClick={resetState}>
-             <style>{`
-                input[type="date"] { color-scheme: dark; }
-                input[type="date"] { position: relative; }
-                input[type="date"]::-webkit-calendar-picker-indicator {
-                    filter: invert(0.6) brightness(1.5);
-                    cursor: pointer;
-                }
-                input[type="date"]:not(:valid)::before {
-                    content: attr(placeholder);
-                    color: #9ca3af; /* gray-400 */
-                }
-            `}</style>
             <div className="bg-black/80 backdrop-blur-md rounded-2xl p-2 border border-sky-800/50 glow-border w-full max-w-lg" onClick={e => e.stopPropagation()}>
                 <div className="flex justify-end">
-                    <button onClick={resetState} className="p-2 rounded-full text-gray-400 hover:bg-gray-700"><CloseIcon/></button>
+                    <button onClick={resetState} className="p-2 rounded-full text-gray-400 hover:bg-gray-700"><CloseIcon /></button>
                 </div>
                 {renderContent()}
             </div>
@@ -508,7 +525,12 @@ const NriStatusDisplay = ({ result, onCollapse, onEdit }: { result: any; onColla
         let totalDaysSoFar = result.daysFromPastContracts || 0;
         let message = result.message || '';
 
-        if (result.calculationType === 'onboard' && result.currentContractFlyOutDate) {
+        if (result.calculationType === 'onboard') {
+            if (!result.currentContractFlyOutDate) {
+                console.log("NRI Status: Onboard calculation, but currentContractFlyOutDate is missing. Prompting recalculation.");
+                return { message: "Status data incomplete. Please recalculate.", daysCompleted: result.daysFromPastContracts || 0 };
+            }
+
             let currentContractStart = parseDateStringLocal(result.currentContractFlyOutDate);
             const fyStart = parseDateStringLocal(result.fyStart);
             if (currentContractStart < fyStart) {
@@ -519,7 +541,7 @@ const NriStatusDisplay = ({ result, onCollapse, onEdit }: { result: any; onColla
                 const daysInCurrentContract = calculateDaysBetween(currentContractStart, effectiveToday);
                 totalDaysSoFar += daysInCurrentContract;
             }
-            
+
             totalDaysSoFar = Math.floor(totalDaysSoFar);
 
             if (totalDaysSoFar >= 183) {
@@ -528,23 +550,24 @@ const NriStatusDisplay = ({ result, onCollapse, onEdit }: { result: any; onColla
                 const daysNeeded = 183 - totalDaysSoFar;
                 const completionDate = new Date(todayLocal.getTime());
                 completionDate.setDate(completionDate.getDate() + daysNeeded - 1);
-                
+
                 message = `You need ${Math.ceil(daysNeeded)} more days. You will achieve NRI status for FY ${result.fyDisplay} on ${completionDate.toLocaleDateString('en-GB')}.`;
             }
         } else if (result.calculationType === 'vacation') {
             const daysNeeded = 183 - (result.daysFromPastContracts || 0);
             if (daysNeeded > 0) {
-                 const latestFlyOutDate = new Date(fyEnd.getTime());
-                 latestFlyOutDate.setDate(fyEnd.getDate() - (daysNeeded - 1));
-                 message = `You need ${daysNeeded} more days abroad. To achieve NRI status for FY ${result.fyDisplay}, you must fly out on or before ${latestFlyOutDate.toLocaleDateString('en-GB')}.`;
+                const latestFlyOutDate = new Date(fyEnd.getTime());
+                latestFlyOutDate.setDate(fyEnd.getDate() - (daysNeeded - 1));
+                message = `You need ${daysNeeded} more days abroad. To achieve NRI status for FY ${result.fyDisplay}, you must fly out on or before ${latestFlyOutDate.toLocaleDateString('en-GB')}.`;
             } else {
-                 message = `You have already completed ${result.daysFromPastContracts || 0} days. NRI status achieved.`;
+                message = `You have already completed ${result.daysFromPastContracts || 0} days. NRI status achieved.`;
             }
             totalDaysSoFar = result.daysFromPastContracts || 0;
         } else {
-             totalDaysSoFar = result.daysCompleted || 0;
+            totalDaysSoFar = result.daysCompleted || 0;
         }
-        
+
+        console.log("NRI Status: Live status calculated:", { message, daysCompleted: totalDaysSoFar });
         return { message, daysCompleted: totalDaysSoFar };
 
     }, [result, now]);
@@ -576,7 +599,7 @@ const NriStatusDisplay = ({ result, onCollapse, onEdit }: { result: any; onColla
                     <p className="text-sm text-gray-300 mt-1 pr-8">{liveStatus.message}</p>
                     <div className="mt-3">
                         <div className="bg-gray-700 rounded-full h-2.5 w-full">
-                            <div style={{width: `${progress}%`}} className="bg-sky-500 h-2.5 rounded-full transition-all duration-500"></div>
+                            <div style={{ width: `${progress}%` }} className="bg-sky-500 h-2.5 rounded-full transition-all duration-500"></div>
                         </div>
                         <p className="text-xs font-semibold text-white text-right mt-1">{Math.floor(liveStatus.daysCompleted)} / 183 days</p>
                     </div>
@@ -588,275 +611,274 @@ const NriStatusDisplay = ({ result, onCollapse, onEdit }: { result: any; onColla
 
 
 const ContactDialog = ({ open, onClose, contact }: { open: boolean, onClose: () => void, contact: ContactInfo }) => {
-  if (!open) return null;
+    if (!open) return null;
 
-  return (
-    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4" onClick={onClose}>
-      <div className="bg-black/80 backdrop-blur-md rounded-2xl p-8 border border-sky-800/50 glow-border w-full max-w-md" onClick={e => e.stopPropagation()}>
-        <h2 className="text-2xl font-bold text-white mb-2">Contact Information</h2>
-        <p className="text-gray-400 mb-6">Feel free to reach out through any of these channels.</p>
-        <div className="space-y-4">
-          <div className="flex items-center gap-4">
-            <PhoneIcon />
-            <div>
-              <p className="font-medium text-white">Phone</p>
-              <p className="text-gray-400">{contact.phone}</p>
+    return (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4" onClick={onClose}>
+            <div className="bg-black/80 backdrop-blur-md rounded-2xl p-8 border border-sky-800/50 glow-border w-full max-w-md" onClick={e => e.stopPropagation()}>
+                <h2 className="text-2xl font-bold text-white mb-2">Contact Information</h2>
+                <p className="text-gray-400 mb-6">Feel free to reach out through any of these channels.</p>
+                <div className="space-y-4">
+                    <div className="flex items-center gap-4">
+                        <PhoneIcon />
+                        <div>
+                            <p className="font-medium text-white">Phone</p>
+                            <p className="text-gray-400">{contact.phone}</p>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-4">
+                        <MailIcon />
+                        <div>
+                            <p className="font-medium text-white">Email</p>
+                            <p className="text-gray-400">{contact.email}</p>
+                        </div>
+                    </div>
+                    <div className="flex items-start gap-4">
+                        <MapPinIcon />
+                        <div>
+                            <p className="font-medium text-white">Address</p>
+                            <p className="text-gray-400 leading-relaxed whitespace-pre-wrap">
+                                {contact.address}
+                            </p>
+                        </div>
+                    </div>
+                </div>
             </div>
-          </div>
-          <div className="flex items-center gap-4">
-            <MailIcon />
-            <div>
-              <p className="font-medium text-white">Email</p>
-              <p className="text-gray-400">{contact.email}</p>
-            </div>
-          </div>
-          <div className="flex items-start gap-4">
-            <MapPinIcon />
-            <div>
-              <p className="font-medium text-white">Address</p>
-              <p className="text-gray-400 leading-relaxed whitespace-pre-wrap">
-                {contact.address}
-              </p>
-            </div>
-          </div>
         </div>
-      </div>
-    </div>
-  );
+    );
 };
 
 const Hero: React.FC = () => {
-  const { profile, loading, setIsEditModalOpen, saveProfile } = useProfile();
-  const { user } = useAuth();
-  const { isEditMode } = useEditMode();
-  const [currentRoleIndex, setCurrentRoleIndex] = useState(0);
-  const [contactDialogOpen, setContactDialogOpen] = useState(false);
-  const [isNriModalOpen, setIsNriModalOpen] = useState(false);
-  const [nriStatusResult, setNriStatusResult] = useState<any | null>(null);
-  const [isNriTrackerExpanded, setIsNriTrackerExpanded] = useState(false);
-  const [textKey, setTextKey] = useState(0);
-  const intervalRef = useRef<number | null>(null);
+    const { profile, loading, setIsEditModalOpen, saveProfile } = useProfile();
+    const { user } = useAuth();
+    const { isEditMode } = useEditMode();
+    const [currentRoleIndex, setCurrentRoleIndex] = useState(0);
+    const [contactDialogOpen, setContactDialogOpen] = useState(false);
+    const [isNriModalOpen, setIsNriModalOpen] = useState(false);
+    const [nriStatusResult, setNriStatusResult] = useState<any | null>(null);
+    const [isNriTrackerExpanded, setIsNriTrackerExpanded] = useState(false);
+    const [textKey, setTextKey] = useState(0);
+    const intervalRef = useRef<number | null>(null);
 
 
-  const roles = profile.roles || [];
+    const roles = profile.roles || [];
 
-  const stopAutoRotation = useCallback(() => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
-  }, []);
-  
-  useEffect(() => {
-    if (roles.length <= 1) return;
-  
-    stopAutoRotation(); // Clear previous interval
-  
-    let cycles = 0;
-    intervalRef.current = window.setInterval(() => {
-      cycles++;
-      if (cycles >= roles.length) {
-        setCurrentRoleIndex(0);
-        setTextKey(prev => prev + 1);
-        stopAutoRotation();
-      } else {
-        setCurrentRoleIndex(prev => (prev + 1) % roles.length);
-        setTextKey(prev => prev + 1);
-      }
-    }, 4000);
-  
-    return () => stopAutoRotation();
-  }, [roles.length, stopAutoRotation]);
-
-  const handleNextRole = useCallback(() => {
-    stopAutoRotation();
-    setCurrentRoleIndex((prev) => (prev + 1) % roles.length);
-    setTextKey(prev => prev + 1);
-  }, [roles.length, stopAutoRotation]);
-
-  const handlePrevRole = useCallback(() => {
-    stopAutoRotation();
-    setCurrentRoleIndex((prev) => (prev - 1 + roles.length) % roles.length);
-    setTextKey(prev => prev + 1);
-  }, [roles.length, stopAutoRotation]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-        const target = e.target as HTMLElement;
-        if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
-            return;
+    const stopAutoRotation = useCallback(() => {
+        if (intervalRef.current) {
+            clearInterval(intervalRef.current);
+            intervalRef.current = null;
         }
+    }, []);
 
-        if (e.key === 'ArrowRight') {
-            handleNextRole();
-        } else if (e.key === 'ArrowLeft') {
-            handlePrevRole();
+    useEffect(() => {
+        if (roles.length <= 1) return;
+
+        stopAutoRotation(); // Clear previous interval
+
+        let cycles = 0;
+        intervalRef.current = window.setInterval(() => {
+            cycles++;
+            if (cycles >= roles.length) {
+                setCurrentRoleIndex(0);
+                setTextKey(prev => prev + 1);
+                stopAutoRotation();
+            } else {
+                setCurrentRoleIndex(prev => (prev + 1) % roles.length);
+                setTextKey(prev => prev + 1);
+            }
+        }, 4000);
+
+        return () => stopAutoRotation();
+    }, [roles.length, stopAutoRotation]);
+
+    const handleNextRole = useCallback(() => {
+        stopAutoRotation();
+        setCurrentRoleIndex((prev) => (prev + 1) % roles.length);
+        setTextKey(prev => prev + 1);
+    }, [roles.length, stopAutoRotation]);
+
+    const handlePrevRole = useCallback(() => {
+        stopAutoRotation();
+        setCurrentRoleIndex((prev) => (prev - 1 + roles.length) % roles.length);
+        setTextKey(prev => prev + 1);
+    }, [roles.length, stopAutoRotation]);
+
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            const target = e.target as HTMLElement;
+            if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
+                return;
+            }
+
+            if (e.key === 'ArrowRight') {
+                handleNextRole();
+            } else if (e.key === 'ArrowLeft') {
+                handlePrevRole();
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [handleNextRole, handlePrevRole]);
+
+    useEffect(() => {
+        if (profile.nriStatus) {
+            setNriStatusResult(profile.nriStatus);
+            setIsNriTrackerExpanded(true); // Automatically expand if data exists
+        } else {
+            setNriStatusResult(null);
+            setIsNriTrackerExpanded(false);
+        }
+    }, [profile]);
+
+    const handlePublishNri = async (result: any) => {
+        setNriStatusResult(result);
+        setIsNriTrackerExpanded(true);
+        try {
+            await saveProfile({ ...profile, nriStatus: result });
+        } catch (error) {
+            console.error("Failed to save NRI status:", error);
+            alert("Could not save your NRI status. Please try again.");
         }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleNextRole, handlePrevRole]);
 
-  useEffect(() => {
-    if (profile.nriStatus) {
-        setNriStatusResult(profile.nriStatus);
-        setIsNriTrackerExpanded(true); // Automatically expand if data exists
-    } else {
-        setNriStatusResult(null);
-        setIsNriTrackerExpanded(false);
+    const currentRole = roles[currentRoleIndex] || { title: '', description: '', image: '' };
+
+    if (loading) {
+        return (
+            <section id="home" className="container mx-auto px-4 pt-32 pb-10 flex items-center justify-center">
+                <div className="text-center text-gray-400">Loading profile...</div>
+            </section>
+        );
     }
-  }, [profile]);
 
-  const handlePublishNri = async (result: any) => {
-    setNriStatusResult(result);
-    setIsNriTrackerExpanded(true);
-    try {
-        await saveProfile({ ...profile, nriStatus: result });
-    } catch (error) {
-        console.error("Failed to save NRI status:", error);
-        alert("Could not save your NRI status. Please try again.");
-    }
-  };
-
-  const currentRole = roles[currentRoleIndex] || { title: '', description: '', image: '' };
-
-  if (loading) {
     return (
-      <section id="home" className="container mx-auto px-4 pt-32 pb-10 flex items-center justify-center">
-        <div className="text-center text-gray-400">Loading profile...</div>
-      </section>
-    );
-  }
-
-  return (
-    <section id="home" className="container mx-auto px-4 pt-32 pb-10">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
-        {/* Left column */}
-        <div className="text-left">
-           <style>{`
+        <section id="home" className="container mx-auto px-4 pt-32 pb-10">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
+                {/* Left column */}
+                <div className="text-left">
+                    <style>{`
             .fade-in { animation: fadeIn 0.8s ease-in-out forwards; }
             @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
           `}</style>
-          
-          {nriStatusResult ? (
-            isNriTrackerExpanded ? (
-                <NriStatusDisplay 
-                    result={nriStatusResult} 
-                    onCollapse={() => setIsNriTrackerExpanded(false)}
-                    onEdit={() => setIsNriModalOpen(true)}
-                />
-            ) : (
-                <div className="mb-8">
-                    <button 
-                        onClick={() => setIsNriTrackerExpanded(true)}
-                        className="flex items-center justify-center gap-2 bg-gray-900/50 px-4 py-2 rounded-xl glow-border border border-sky-800/50 text-white text-sm font-semibold hover:bg-sky-900/50 transition-colors duration-300"
-                    >
-                        <StatsIcon />
-                        NRI Stats
-                    </button>
+
+                    {nriStatusResult ? (
+                        isNriTrackerExpanded ? (
+                            <NriStatusDisplay
+                                result={nriStatusResult}
+                                onCollapse={() => setIsNriTrackerExpanded(false)}
+                                onEdit={() => setIsNriModalOpen(true)}
+                            />
+                        ) : (
+                            <div className="mb-8">
+                                <button
+                                    onClick={() => setIsNriTrackerExpanded(true)}
+                                    className="flex items-center justify-center gap-2 bg-gray-900/50 px-4 py-2 rounded-xl glow-border border border-sky-800/50 text-white text-sm font-semibold hover:bg-sky-900/50 transition-colors duration-300"
+                                >
+                                    <StatsIcon />
+                                    NRI Stats
+                                </button>
+                            </div>
+                        )
+                    ) : null}
+
+                    <div key={textKey} className="fade-in">
+                        <span className="inline-block px-4 py-1.5 bg-sky-500/10 text-sky-400 rounded-full text-sm font-semibold mb-4">
+                            {currentRole.title}
+                        </span>
+                        <h1 className="text-4xl md:text-6xl font-bold text-white mb-6">
+                            {profile.name}
+                        </h1>
+                        <p className="text-lg text-gray-400 max-w-xl mb-8">
+                            {currentRole.description}
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4">
+                        <button
+                            className="bg-sky-500 text-white font-semibold px-6 py-3 rounded-lg hover:bg-sky-600 transition-all duration-300 shadow-lg shadow-sky-500/30"
+                            onClick={() => setContactDialogOpen(true)}
+                        >
+                            Contact Me
+                        </button>
+                        {!nriStatusResult && (
+                            <button
+                                onClick={() => setIsNriModalOpen(true)}
+                                className="flex items-center bg-gray-800/80 text-gray-300 font-semibold px-6 py-3 rounded-lg hover:bg-sky-500/20 hover:text-sky-300 transition-colors duration-300"
+                            >
+                                <CalculatorIcon />
+                                Calculate NRI Days
+                            </button>
+                        )}
+                        {user && isEditMode && (
+                            <button
+                                onClick={() => setIsEditModalOpen(true)}
+                                className="flex items-center bg-gray-800/80 text-gray-300 font-semibold px-6 py-3 rounded-lg hover:bg-sky-500/20 hover:text-sky-300 transition-colors duration-300"
+                            >
+                                <EditIcon />
+                                Edit Profile
+                            </button>
+                        )}
+                    </div>
                 </div>
-            )
-          ) : null}
 
-          <div key={textKey} className="fade-in">
-            <span className="inline-block px-4 py-1.5 bg-sky-500/10 text-sky-400 rounded-full text-sm font-semibold mb-4">
-              {currentRole.title}
-            </span>
-            <h1 className="text-4xl md:text-6xl font-bold text-white mb-6">
-              {profile.name}
-            </h1>
-            <p className="text-lg text-gray-400 max-w-xl mb-8">
-              {currentRole.description}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <button
-              className="bg-sky-500 text-white font-semibold px-6 py-3 rounded-lg hover:bg-sky-600 transition-all duration-300 shadow-lg shadow-sky-500/30"
-              onClick={() => setContactDialogOpen(true)}
-            >
-              Contact Me
-            </button>
-            {!nriStatusResult && (
-                <button
-                  onClick={() => setIsNriModalOpen(true)}
-                  className="flex items-center bg-gray-800/80 text-gray-300 font-semibold px-6 py-3 rounded-lg hover:bg-sky-500/20 hover:text-sky-300 transition-colors duration-300"
-                >
-                    <CalculatorIcon />
-                    Calculate NRI Days
-                </button>
-            )}
-             {user && isEditMode && (
-                <button
-                  onClick={() => setIsEditModalOpen(true)}
-                  className="flex items-center bg-gray-800/80 text-gray-300 font-semibold px-6 py-3 rounded-lg hover:bg-sky-500/20 hover:text-sky-300 transition-colors duration-300"
-                >
-                    <EditIcon />
-                    Edit Profile
-                </button>
-            )}
-          </div>
-        </div>
+                {/* Right column */}
+                <div className="relative h-80 md:h-96 lg:h-[450px]">
+                    {roles.length > 1 && (
+                        <>
+                            <button
+                                onClick={handlePrevRole}
+                                className="absolute top-1/2 -left-4 md:-left-6 transform -translate-y-1/2 bg-black/50 backdrop-blur-sm p-3 rounded-full text-white hover:bg-sky-500/50 transition-all z-20 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                                aria-label="Previous role"
+                            >
+                                <ChevronLeftIcon />
+                            </button>
+                            <button
+                                onClick={handleNextRole}
+                                className="absolute top-1/2 -right-4 md:-right-6 transform -translate-y-1/2 bg-black/50 backdrop-blur-sm p-3 rounded-full text-white hover:bg-sky-500/50 transition-all z-20 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                                aria-label="Next role"
+                            >
+                                <ChevronRightIcon />
+                            </button>
+                        </>
+                    )}
+                    <div className="rounded-2xl overflow-hidden shadow-2xl shadow-sky-900/20 relative w-full h-full">
+                        {roles.map((role, index) => (
+                            <div
+                                key={role.title + index}
+                                className="absolute inset-0 transition-opacity duration-1000"
+                                style={{ opacity: currentRoleIndex === index ? 1 : 0 }}
+                            >
+                                <img
+                                    src={convertGoogleDriveLink(role.image)}
+                                    alt={`${role.title} - ${profile.name}`}
+                                    className="w-full h-full object-cover"
+                                />
+                                <div className="absolute inset-0 bg-black/20"></div>
+                            </div>
+                        ))}
+                    </div>
+                    <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 flex justify-center gap-2">
+                        {roles.map((_, index) => (
+                            <button
+                                key={index}
+                                onClick={() => {
+                                    stopAutoRotation();
+                                    setCurrentRoleIndex(index);
+                                    setTextKey(prev => prev + 1);
+                                }}
+                                className={`w-2.5 h-2.5 rounded-full transition-all duration-300 ${currentRoleIndex === index ? 'bg-sky-400 w-6' : 'bg-gray-600'
+                                    }`}
+                                aria-label={`Switch to slide ${index + 1}`}
+                            />
+                        ))}
+                    </div>
+                </div>
+            </div>
 
-        {/* Right column */}
-        <div className="relative h-80 md:h-96 lg:h-[450px]">
-           {roles.length > 1 && (
-              <>
-                  <button
-                      onClick={handlePrevRole}
-                      className="absolute top-1/2 -left-4 md:-left-6 transform -translate-y-1/2 bg-black/50 backdrop-blur-sm p-3 rounded-full text-white hover:bg-sky-500/50 transition-all z-20 focus:outline-none focus:ring-2 focus:ring-sky-500"
-                      aria-label="Previous role"
-                  >
-                      <ChevronLeftIcon />
-                  </button>
-                  <button
-                      onClick={handleNextRole}
-                      className="absolute top-1/2 -right-4 md:-right-6 transform -translate-y-1/2 bg-black/50 backdrop-blur-sm p-3 rounded-full text-white hover:bg-sky-500/50 transition-all z-20 focus:outline-none focus:ring-2 focus:ring-sky-500"
-                      aria-label="Next role"
-                  >
-                      <ChevronRightIcon />
-                  </button>
-              </>
-          )}
-          <div className="rounded-2xl overflow-hidden shadow-2xl shadow-sky-900/20 relative w-full h-full">
-            {roles.map((role, index) => (
-              <div
-                key={role.title + index}
-                className="absolute inset-0 transition-opacity duration-1000"
-                style={{ opacity: currentRoleIndex === index ? 1 : 0 }}
-              >
-                <img
-                  src={convertGoogleDriveLink(role.image)}
-                  alt={`${role.title} - ${profile.name}`}
-                  className="w-full h-full object-cover"
-                />
-                 <div className="absolute inset-0 bg-black/20"></div>
-              </div>
-            ))}
-          </div>
-          <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 flex justify-center gap-2">
-            {roles.map((_, index) => (
-              <button
-                key={index}
-                onClick={() => {
-                  stopAutoRotation();
-                  setCurrentRoleIndex(index);
-                  setTextKey(prev => prev + 1);
-                }}
-                className={`w-2.5 h-2.5 rounded-full transition-all duration-300 ${
-                  currentRoleIndex === index ? 'bg-sky-400 w-6' : 'bg-gray-600'
-                }`}
-                aria-label={`Switch to slide ${index + 1}`}
-              />
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <ContactDialog open={contactDialogOpen} onClose={() => setContactDialogOpen(false)} contact={profile.contact}/>
-      <ProfileEditModal />
-      <NriCalculatorModal isOpen={isNriModalOpen} onClose={() => setIsNriModalOpen(false)} onPublish={handlePublishNri} />
-    </section>
-  );
+            <ContactDialog open={contactDialogOpen} onClose={() => setContactDialogOpen(false)} contact={profile.contact} />
+            <ProfileEditModal />
+            <NriCalculatorModal isOpen={isNriModalOpen} onClose={() => setIsNriModalOpen(false)} onPublish={handlePublishNri} />
+        </section>
+    );
 };
 
 export default Hero;

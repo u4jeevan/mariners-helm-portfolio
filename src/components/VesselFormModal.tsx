@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import type { VesselExperience } from '../types';
+import { formatDisplayDate, parseDisplayDate, autoMaskDate } from '../utils';
+import DatePicker from './DatePicker';
 
 interface VesselFormModalProps {
     isOpen: boolean;
@@ -54,10 +56,10 @@ const docFields: { key: keyof typeof initialFormData; label: string }[] = [
 ];
 
 
-const VesselFormModal: React.FC<VesselFormModalProps> = ({ 
-    isOpen, 
-    onClose, 
-    onSave, 
+const VesselFormModal: React.FC<VesselFormModalProps> = ({
+    isOpen,
+    onClose,
+    onSave,
     vessel,
     rankSuggestions,
     flagSuggestions,
@@ -80,17 +82,23 @@ const VesselFormModal: React.FC<VesselFormModalProps> = ({
     }, [isOpen, vessel]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const { name, value } = e.target;
+        let { name, value } = e.target;
+
+        // Apply mask for date fields
+        if (['serviceStart', 'serviceEnd', 'flyOutDate', 'flyInDate'].includes(name)) {
+            value = autoMaskDate(value);
+        }
+
         setFormData(prev => ({ ...prev, [name]: value }));
     };
 
     const validateForm = (): boolean => {
         const newErrors: Partial<typeof initialFormData> = {};
         let isValid = true;
-        
+
         // Make company, flyIn/Out dates optional
         const requiredFields = mainFields.filter(f => f.key !== 'flyOutDate' && f.key !== 'flyInDate' && f.key !== 'company');
-        
+
         requiredFields.forEach(({ key }) => {
             if (!formData[key]) {
                 newErrors[key] = 'This field is required';
@@ -105,7 +113,14 @@ const VesselFormModal: React.FC<VesselFormModalProps> = ({
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         if (validateForm()) {
-            onSave(formData);
+            // Convert display dates back to ISO for storage
+            const dataToSave = { ...formData };
+            if (dataToSave.serviceStart) dataToSave.serviceStart = parseDisplayDate(dataToSave.serviceStart);
+            if (dataToSave.serviceEnd) dataToSave.serviceEnd = parseDisplayDate(dataToSave.serviceEnd);
+            if (dataToSave.flyOutDate) dataToSave.flyOutDate = parseDisplayDate(dataToSave.flyOutDate);
+            if (dataToSave.flyInDate) dataToSave.flyInDate = parseDisplayDate(dataToSave.flyInDate);
+
+            onSave(dataToSave as Omit<VesselExperience, 'id'>);
         }
     };
 
@@ -120,8 +135,8 @@ const VesselFormModal: React.FC<VesselFormModalProps> = ({
 
     return (
         <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4" onClick={onClose}>
-            <div 
-                className="bg-black/80 backdrop-blur-md rounded-2xl p-6 md:p-8 border border-sky-800/50 glow-border w-full max-w-lg max-h-[90vh] overflow-y-auto" 
+            <div
+                className="bg-black/80 backdrop-blur-md rounded-2xl p-6 md:p-8 border border-sky-800/50 glow-border w-full max-w-lg max-h-[90vh] overflow-y-auto"
                 onClick={e => e.stopPropagation()}
             >
                 <h2 className="text-2xl font-bold text-white mb-6">{vessel ? 'Edit Vessel Experience' : 'Add New Vessel Experience'}</h2>
@@ -134,23 +149,34 @@ const VesselFormModal: React.FC<VesselFormModalProps> = ({
                                 <label htmlFor={key} className="block text-sm font-medium text-gray-300 mb-1">
                                     {label} {!isOptional && <span className="text-red-500">*</span>}
                                 </label>
-                                <input
-                                    type={type}
-                                    id={key}
-                                    name={key}
-                                    value={formData[key as keyof typeof formData] || ''}
-                                    onChange={handleChange}
-                                    list={suggestions ? `${key}-suggestions` : undefined}
-                                    autoComplete="off"
-                                    className={`w-full bg-gray-800/50 border ${errors[key] ? 'border-red-500' : 'border-sky-800/50'} text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500`}
-                                />
+                                {type === 'date' ? (
+                                    <DatePicker
+                                        id={key}
+                                        name={key}
+                                        value={formData[key as keyof typeof formData] || ''}
+                                        onChange={(val) => setFormData(prev => ({ ...prev, [key]: val }))}
+                                        placeholder="dd/mm/yyyy"
+                                        className={`w-full bg-gray-800/50 border ${errors[key] ? 'border-red-500' : 'border-sky-800/50'} text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500`}
+                                    />
+                                ) : (
+                                    <input
+                                        type={type}
+                                        id={key}
+                                        name={key}
+                                        value={formData[key as keyof typeof formData] || ''}
+                                        onChange={handleChange}
+                                        list={suggestions ? `${key}-suggestions` : undefined}
+                                        autoComplete="off"
+                                        className={`w-full bg-gray-800/50 border ${errors[key] ? 'border-red-500' : 'border-sky-800/50'} text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500`}
+                                    />
+                                )}
                                 {key === 'image' && (
                                     <p className="text-xs text-gray-500 mt-1">
                                         Paste a direct image link.
                                     </p>
                                 )}
                                 {key === 'flyOutDate' || key === 'flyInDate' ? (
-                                     <p className="text-xs text-gray-500 mt-1">
+                                    <p className="text-xs text-gray-500 mt-1">
                                         Optional. Used for NRI day calculation.
                                     </p>
                                 ) : key === 'company' ? (

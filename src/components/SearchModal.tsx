@@ -12,21 +12,21 @@ const ExternalLinkIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className
 
 
 interface SearchableItem {
-  id: string;
-  owner: string;
-  category: string;
-  title: string;
-  data: Record<string, any>;
-  url?: string;
-  expiryDate?: string;
+    id: string;
+    owner: string;
+    category: string;
+    title: string;
+    data: Record<string, any>;
+    url?: string;
+    expiryDate?: string;
 }
 
 const formatDate = (dateString?: string) => {
     if (!dateString) return null;
     try {
-      return new Date(dateString + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC' }).replace(/\//g, '-');
+        return new Date(dateString + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC' });
     } catch {
-      return null;
+        return null;
     }
 };
 
@@ -57,17 +57,17 @@ const SearchResultDetailModal: React.FC<{ item: SearchableItem | null; onClose: 
                 </header>
                 <div className="space-y-1 max-h-[60vh] overflow-y-auto pr-2">
                     {Object.entries(item.data).map(([key, value]) => {
-                       if (key === 'id' || key === 'documents' || typeof value === 'boolean' || !value || key.toLowerCase().includes('url')) return null;
-                       const label = key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
-                       return renderDetail(label, value);
+                        if (key === 'id' || key === 'documents' || typeof value === 'boolean' || !value || key.toLowerCase().includes('url')) return null;
+                        const label = key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
+                        return renderDetail(label, value);
                     })}
                 </div>
                 {item.url && (
                     <div className="mt-6 pt-4 border-t border-gray-700/50">
-                        <a 
-                            href={item.url} 
-                            target="_blank" 
-                            rel="noopener noreferrer" 
+                        <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
                             className="w-full inline-flex justify-center items-center gap-2 bg-sky-500 text-white font-semibold px-6 py-2.5 rounded-lg hover:bg-sky-600 transition-all duration-300 shadow-lg shadow-sky-500/30"
                         >
                             <ExternalLinkIcon />
@@ -164,14 +164,14 @@ const SearchModal: React.FC<{ isOpen: boolean; onClose: () => void; }> = ({ isOp
                 setIsLoading(false);
             }
         };
-        
+
         aggregateData();
     }, [isOpen, user, profile, profileLoading]);
 
     const searchResults = useMemo(() => {
         if (!query.trim()) return [];
         const lowerCaseQuery = query.toLowerCase();
-        return allData.filter(item => 
+        return allData.filter(item =>
             item.title.toLowerCase().includes(lowerCaseQuery) ||
             item.owner.toLowerCase().includes(lowerCaseQuery) ||
             item.category.toLowerCase().includes(lowerCaseQuery) ||
@@ -204,25 +204,25 @@ const SearchModal: React.FC<{ isOpen: boolean; onClose: () => void; }> = ({ isOp
                                 <p className="text-sm">Try searching for something else.</p>
                             </div>
                         )}
-                         {!query.trim() && !isLoading && (
+                        {!query.trim() && !isLoading && (
                             <div className="text-center p-8 text-gray-400">
                                 <p className="text-sm">Start typing to find any document across your entire portfolio.</p>
                             </div>
                         )}
                         <ul className="divide-y divide-gray-800">
-                           {searchResults.map(item => (
-                               <li key={item.id}>
-                                   <button onClick={() => setSelectedItem(item)} className="w-full text-left p-4 hover:bg-sky-500/10 transition-colors">
-                                       <div className="flex justify-between items-center">
+                            {searchResults.map(item => (
+                                <li key={item.id}>
+                                    <button onClick={() => setSelectedItem(item)} className="w-full text-left p-4 hover:bg-sky-500/10 transition-colors">
+                                        <div className="flex justify-between items-center">
                                             <div>
-                                               <p className="font-medium text-white">{item.title}</p>
-                                               <p className="text-xs text-gray-400">{item.category} • {item.owner}</p>
+                                                <p className="font-medium text-white">{item.title}</p>
+                                                <p className="text-xs text-gray-400">{item.category} • {item.owner}</p>
                                             </div>
                                             {item.expiryDate && <p className="text-xs text-yellow-400">Expires: {formatDate(item.expiryDate)}</p>}
-                                       </div>
-                                   </button>
-                               </li>
-                           ))}
+                                        </div>
+                                    </button>
+                                </li>
+                            ))}
                         </ul>
                     </div>
                 </div>

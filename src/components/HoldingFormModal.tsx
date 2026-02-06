@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { formatDisplayDate, parseDisplayDate, autoMaskDate } from '../utils';
+import DatePicker from './DatePicker';
 import type { Holding } from '../types';
 
 interface HoldingFormModalProps {
@@ -34,7 +36,12 @@ const HoldingFormModal: React.FC<HoldingFormModalProps> = ({ isOpen, onClose, on
     }, [isOpen, holding]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-        const { name, value } = e.target;
+        let { name, value } = e.target;
+
+        if (name === 'purchaseDate') {
+            value = autoMaskDate(value);
+        }
+
         setFormData(prev => ({ ...prev, [name]: value }));
     };
 
@@ -45,7 +52,7 @@ const HoldingFormModal: React.FC<HoldingFormModalProps> = ({ isOpen, onClose, on
         if (!formData.quantity || Number(formData.quantity) <= 0) newErrors.quantity = 'Quantity must be greater than 0';
         if (!formData.purchasePrice || Number(formData.purchasePrice) <= 0) newErrors.purchasePrice = 'Purchase price must be greater than 0';
         if (!formData.purchaseDate) newErrors.purchaseDate = 'Purchase date is required';
-        
+
         setErrors(newErrors);
         return Object.keys(newErrors).length === 0;
     };
@@ -53,18 +60,20 @@ const HoldingFormModal: React.FC<HoldingFormModalProps> = ({ isOpen, onClose, on
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         if (validateForm()) {
-            onSave(formData);
+            const dataToSave = { ...formData };
+            if (dataToSave.purchaseDate) dataToSave.purchaseDate = parseDisplayDate(dataToSave.purchaseDate);
+            onSave(dataToSave as Omit<Holding, 'id'>);
         }
     };
 
     if (!isOpen) return null;
 
     const fields = [
-      { key: 'name', label: 'Instrument Name', type: 'text' },
-      { key: 'symbol', label: 'Symbol / Ticker', type: 'text' },
-      { key: 'quantity', label: 'Quantity', type: 'number' },
-      { key: 'purchasePrice', label: 'Average Purchase Price', type: 'number' },
-      { key: 'purchaseDate', label: 'Purchase Date', type: 'date' },
+        { key: 'name', label: 'Instrument Name', type: 'text' },
+        { key: 'symbol', label: 'Symbol / Ticker', type: 'text' },
+        { key: 'quantity', label: 'Quantity', type: 'number' },
+        { key: 'purchasePrice', label: 'Average Purchase Price', type: 'number' },
+        { key: 'purchaseDate', label: 'Purchase Date', type: 'date' },
     ];
 
 
@@ -91,21 +100,32 @@ const HoldingFormModal: React.FC<HoldingFormModalProps> = ({ isOpen, onClose, on
                     </div>
 
                     {fields.map(({ key, label, type }) => (
-                         <div key={key}>
+                        <div key={key}>
                             <label htmlFor={key} className="block text-sm font-medium text-gray-300 mb-1">{label}</label>
-                            <input
-                                type={type}
-                                id={key}
-                                name={key}
-                                value={formData[key as keyof typeof formData] || ''}
-                                onChange={handleChange}
-                                step={type === 'number' ? 'any' : undefined}
-                                className={`w-full bg-gray-800/50 border ${errors[key as keyof typeof errors] ? 'border-red-500' : 'border-sky-800/50'} text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500`}
-                            />
+                            {type === 'date' ? (
+                                <DatePicker
+                                    id={key}
+                                    name={key}
+                                    value={formData[key as keyof typeof formData] ? String(formData[key as keyof typeof formData]) : ''}
+                                    onChange={(val) => setFormData(prev => ({ ...prev, [key]: val }))}
+                                    placeholder="dd/mm/yyyy"
+                                    className={`w-full bg-gray-800/50 border ${errors[key as keyof typeof errors] ? 'border-red-500' : 'border-sky-800/50'} text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500`}
+                                />
+                            ) : (
+                                <input
+                                    type={type}
+                                    id={key}
+                                    name={key}
+                                    value={formData[key as keyof typeof formData] || ''}
+                                    onChange={handleChange}
+                                    step={type === 'number' ? 'any' : undefined}
+                                    className={`w-full bg-gray-800/50 border ${errors[key as keyof typeof errors] ? 'border-red-500' : 'border-sky-800/50'} text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500`}
+                                />
+                            )}
                             {errors[key as keyof typeof errors] && <p className="text-red-500 text-xs mt-1">{errors[key as keyof typeof errors]}</p>}
                         </div>
                     ))}
-                    
+
                     <div className="flex justify-end gap-4 pt-4">
                         <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg text-gray-300 bg-gray-700 hover:bg-gray-600 transition-colors">
                             Cancel
