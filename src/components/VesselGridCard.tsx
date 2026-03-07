@@ -1,5 +1,6 @@
 import React from 'react';
 import type { VesselExperience } from '../types';
+import { calculateServicePeriod } from '../utils';
 
 interface VesselGridCardProps {
   vessel: VesselExperience;
@@ -17,6 +18,9 @@ const VesselGridCard: React.FC<VesselGridCardProps> = ({ vessel, onClick }) => {
         <h4 className="text-sm font-bold text-white truncate group-hover:text-sky-400 transition-colors">{vessel.name}</h4>
         {vessel.company && <p className="text-xs text-gray-400 truncate">{vessel.company}</p>}
         <p className="text-xs text-sky-400">{vessel.rank}</p>
+        <p className="text-xs text-gray-300 mt-1 font-medium bg-gray-800/50 inline-block px-1.5 py-0.5 rounded">
+          {calculateServicePeriod(vessel.serviceStart, vessel.serviceEnd)}
+        </p>
       </div>
     </button>
   );

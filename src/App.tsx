@@ -1,17 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import Header from './components/Header';
 import Hero from './components/Hero';
-import About from './components/About';
 import Experience from './components/Skills';
 import Certificates from './components/Projects';
 import Education from './components/SkillBadge';
 import Family from './components/Contact';
 import Footer from './components/Footer';
+import BottomNav from './components/BottomNav';
 import { AuthProvider } from './contexts/AuthContext';
 import { ProfileProvider } from './contexts/ProfileContext';
 import { EditModeProvider } from './contexts/EditModeContext';
-import Ticker from './components/Ticker';
-import Holdings from './components/Holdings';
 import SearchModal from './components/SearchModal';
 import ShareModal from './components/ShareModal';
 import SendDocumentsModal from './components/SendDocumentsModal';
@@ -28,37 +26,56 @@ const App: React.FC = () => {
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isSendModalOpen, setIsSendModalOpen] = useState(false);
-  const [isPublicView, setIsPublicView] = useState(false);
-  const [showDataViewer, setShowDataViewer] = useState(false);
-  const [showCollectionFinder, setShowCollectionFinder] = useState(false);
+  const [isPublicView, setIsPublicView] = useState(() => window.location.hash.toLowerCase().startsWith('#public'));
+  const [showDataViewer, setShowDataViewer] = useState(() => window.location.hash.toLowerCase().startsWith('#data-viewer'));
+  const [showCollectionFinder, setShowCollectionFinder] = useState(() => window.location.hash.toLowerCase().startsWith('#collection-finder'));
+
+  // Mobile Paging State
+  const sections = ['home', 'experience', 'certificates', 'education', 'family'];
+  const [activeSectionIndex, setActiveSectionIndex] = useState(0);
+  const [touchStart, setTouchStart] = useState<number | null>(null);
 
   useEffect(() => {
-    // Check for the #public hash to determine view mode.
-    // This is more reliable for SPAs than query parameters.
-    if (window.location.hash === '#public') {
-      setIsPublicView(true);
-    }
+    const checkHash = () => {
+      const hash = window.location.hash.toLowerCase();
+      setIsPublicView(hash.startsWith('#public'));
+      setShowDataViewer(hash.startsWith('#data-viewer'));
+      setShowCollectionFinder(hash.startsWith('#collection-finder'));
 
-    // Check for #data-viewer hash to show Firebase data viewer
-    if (window.location.hash === '#data-viewer') {
-      setShowDataViewer(true);
-    }
-
-    // Check for #collection-finder hash to show collection finder
-    if (window.location.hash === '#collection-finder') {
-      setShowCollectionFinder(true);
-    }
-
-    // Listen for hash changes
-    const handleHashChange = () => {
-      setShowDataViewer(window.location.hash === '#data-viewer');
-      setShowCollectionFinder(window.location.hash === '#collection-finder');
-      setIsPublicView(window.location.hash === '#public');
+      // Update active index based on hash if present
+      const hashId = hash.replace('#', '');
+      const index = sections.indexOf(hashId);
+      if (index !== -1) setActiveSectionIndex(index);
     };
 
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
+    checkHash();
+
+    window.addEventListener('hashchange', checkHash);
+    return () => window.removeEventListener('hashchange', checkHash);
   }, []);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    setTouchStart(e.targetTouches[0].clientY);
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStart === null) return;
+    const touchEnd = e.changedTouches[0].clientY;
+    const diff = touchStart - touchEnd;
+
+    // Threshold for swipe
+    if (Math.abs(diff) > 50) {
+      if (diff > 0 && activeSectionIndex < sections.length - 1) {
+        // Swipe Down -> Next
+        setActiveSectionIndex(prev => prev + 1);
+      } else if (diff < 0 && activeSectionIndex > 0) {
+        // Swipe Up -> Previous
+        setActiveSectionIndex(prev => prev - 1);
+      }
+    }
+    setTouchStart(null);
+  };
+
 
   // Show Firebase Data Viewer if #data-viewer hash is present
   if (showDataViewer) {
@@ -82,21 +99,28 @@ const App: React.FC = () => {
     <AuthProvider>
       <ProfileProvider>
         <EditModeProvider>
-          <div className="bg-black text-gray-300 font-sans leading-normal tracking-tight">
+          <div className="bg-black text-gray-300 font-sans leading-normal tracking-tight h-screen overflow-hidden md:h-auto md:overflow-visible">
             <Header
               isPublicView={isPublicView}
+              activeSectionIndex={activeSectionIndex}
+              onSectionChange={setActiveSectionIndex}
             />
-            {!isPublicView && <Ticker />}
-            <main>
-              <Hero />
-              <About />
+            <main
+              className="h-full w-full transition-transform duration-500 ease-in-out md:transition-none md:transform-none"
+              style={{ transform: window.innerWidth < 1024 ? `translateY(-${activeSectionIndex * 100}%)` : 'none' }}
+              onTouchStart={handleTouchStart}
+              onTouchEnd={handleTouchEnd}
+            >
+              <Hero isPublicView={isPublicView} />
               <Experience isPublicView={isPublicView} />
               <Certificates isPublicView={isPublicView} />
-              {!isPublicView && <Holdings />}
               <Education isPublicView={isPublicView} />
               <Family isPublicView={isPublicView} />
             </main>
-            <Footer />
+
+            <div className="hidden md:block">
+              <Footer />
+            </div>
 
             {!isPublicView && (
               <div className="fixed top-[108px] right-4 z-[60] flex flex-col items-center space-y-2">
@@ -118,6 +142,7 @@ const App: React.FC = () => {
             {!isPublicView && <SearchModal isOpen={isSearchModalOpen} onClose={() => setIsSearchModalOpen(false)} />}
             <ShareModal isOpen={isShareModalOpen} onClose={() => setIsShareModalOpen(false)} />
             <SendDocumentsModal isOpen={isSendModalOpen} onClose={() => setIsSendModalOpen(false)} />
+            <BottomNav activeSectionIndex={activeSectionIndex} onSectionChange={setActiveSectionIndex} />
           </div>
         </EditModeProvider>
       </ProfileProvider>

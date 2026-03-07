@@ -3,6 +3,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useProfile } from '../contexts/ProfileContext';
 import { firestore } from '../services/firebase';
+import { offlineService } from '../services/offlineService';
+import { getWhatsAppShareLink } from '../utils';
 import type { Certificate, VesselExperience, LinkedDocument, FamilyMember } from '../types';
 
 const SearchIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>;
@@ -11,11 +13,11 @@ const MailIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-
 const WhatsAppIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.894 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.886-.001 2.267.655 4.398 1.908 6.161l-1.317 4.814 4.893-1.282zM9.06 8.903c-.193 0-.38.019-.558.056-.178.037-.365.118-.463.187-.132.095-.27.232-.39.41-.12.179-.25.385-.348.616-.174.402-.338.836-.338 1.396s.215 1.25.338 1.481c.07.152.173.29.302.42.13.13.288.25.463.354.51.305 1.162.363 1.162.363.333 0 .619-.06.859-.109.24-.049.638-.282.887-.543.248-.26.438-.57.572-.911.133-.34.204-.707.204-1.134 0-.428-.07-.852-.205-1.183-.134-.33-.324-.64-.572-.9-.249-.261-.639-.493-.888-.542-.24-.05-.526-.11-.859-.11z" /></svg>;
 
 interface ShareableDoc {
-  id: string;
-  owner: string;
-  category: string;
-  title: string;
-  url: string;
+    id: string;
+    owner: string;
+    category: string;
+    title: string;
+    url: string;
 }
 
 const SendDocumentsModal: React.FC<{ isOpen: boolean; onClose: () => void; }> = ({ isOpen, onClose }) => {
@@ -69,12 +71,12 @@ const SendDocumentsModal: React.FC<{ isOpen: boolean; onClose: () => void; }> = 
 
                 profile.family.forEach((member: FamilyMember) => {
                     (member.officialDocuments || []).forEach(doc => {
-                        if(doc.url) docItems.push({ id: `family-${member.id}-official-${doc.id}`, owner: member.name, category: 'Official Doc', title: doc.name, url: doc.url });
+                        if (doc.url) docItems.push({ id: `family-${member.id}-official-${doc.id}`, owner: member.name, category: 'Official Doc', title: doc.name, url: doc.url });
                     });
                     const processLinkedDocs = (items: any[] | undefined, category: string, parentKey: string) => {
                         (items || []).forEach(item => {
                             (item.documents || []).forEach((doc: LinkedDocument) => {
-                                if(doc.url) docItems.push({ id: `family-${member.id}-${category.toLowerCase()}-${item.id}-doc-${doc.id}`, owner: member.name, category: `${category} Doc`, title: doc.name, url: doc.url });
+                                if (doc.url) docItems.push({ id: `family-${member.id}-${category.toLowerCase()}-${item.id}-doc-${doc.id}`, owner: member.name, category: `${category} Doc`, title: doc.name, url: doc.url });
                             });
                         });
                     }
@@ -91,14 +93,14 @@ const SendDocumentsModal: React.FC<{ isOpen: boolean; onClose: () => void; }> = 
                 setIsLoading(false);
             }
         };
-        
+
         aggregateData();
     }, [isOpen, user, profile, profileLoading]);
 
     const filteredDocs = useMemo(() => {
         if (!query.trim()) return allDocs;
         const lowerCaseQuery = query.toLowerCase();
-        return allDocs.filter(doc => 
+        return allDocs.filter(doc =>
             doc.title.toLowerCase().includes(lowerCaseQuery) ||
             doc.owner.toLowerCase().includes(lowerCaseQuery) ||
             doc.category.toLowerCase().includes(lowerCaseQuery)
@@ -114,23 +116,18 @@ const SendDocumentsModal: React.FC<{ isOpen: boolean; onClose: () => void; }> = 
         });
     };
 
-    const generateShareLinks = (recipient: string) => {
-        if (selectedDocs.size === 0) return { mailTo: '#', whatsapp: '#' };
-        let body = "Here are the documents you requested:\n\n";
-        selectedDocs.forEach(id => {
-            const doc = allDocs.find(d => d.id === id);
-            if (doc) {
-                body += `- ${doc.title} (${doc.owner}): ${doc.url}\n`;
-            }
-        });
-        body += `\nShared from my personal portfolio.`;
-        const subject = `Documents from ${profile.name}`;
-        const mailTo = `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-        const whatsapp = `https://api.whatsapp.com/send?text=${encodeURIComponent(body)}`;
-        return { mailTo, whatsapp };
-    };
+    const handleShare = async () => {
+        if (selectedDocs.size === 0) return;
+        const docsToShare = Array.from(selectedDocs).map(id => allDocs.find(d => d.id === id)).filter(Boolean) as ShareableDoc[];
 
-    const { mailTo, whatsapp } = generateShareLinks(recipientEmail);
+        const result = await offlineService.shareFiles(docsToShare, recipientEmail);
+
+        if (result && typeof result === 'object') {
+            // It's a web fallback, we can ask user which one to choose or just provide links
+            // For now, let's keep it simple and provide the links in the UI or just open mailto
+            window.location.href = result.mailTo;
+        }
+    };
 
     if (!isOpen) return null;
 
@@ -155,17 +152,17 @@ const SendDocumentsModal: React.FC<{ isOpen: boolean; onClose: () => void; }> = 
                         </div>
                     )}
                     <ul className="divide-y divide-gray-800">
-                       {filteredDocs.map(doc => (
-                           <li key={doc.id}>
-                               <label className="w-full text-left p-4 hover:bg-sky-500/10 transition-colors flex items-center gap-4 cursor-pointer">
-                                   <input type="checkbox" checked={selectedDocs.has(doc.id)} onChange={() => handleToggleDoc(doc.id)} className="h-5 w-5 rounded border-gray-600 bg-gray-700 text-sky-500 focus:ring-sky-600 shrink-0" />
-                                   <div className="flex-grow">
-                                      <p className="font-medium text-white">{doc.title}</p>
-                                      <p className="text-xs text-gray-400">{doc.category} • {doc.owner}</p>
-                                   </div>
-                               </label>
-                           </li>
-                       ))}
+                        {filteredDocs.map(doc => (
+                            <li key={doc.id}>
+                                <label className="w-full text-left p-4 hover:bg-sky-500/10 transition-colors flex items-center gap-4 cursor-pointer">
+                                    <input type="checkbox" checked={selectedDocs.has(doc.id)} onChange={() => handleToggleDoc(doc.id)} className="h-5 w-5 rounded border-gray-600 bg-gray-700 text-sky-500 focus:ring-sky-600 shrink-0" />
+                                    <div className="flex-grow">
+                                        <p className="font-medium text-white">{doc.title}</p>
+                                        <p className="text-xs text-gray-400">{doc.category} • {doc.owner}</p>
+                                    </div>
+                                </label>
+                            </li>
+                        ))}
                     </ul>
                 </div>
                 <div className="p-4 border-t border-gray-700/50 shrink-0">
@@ -182,13 +179,17 @@ const SendDocumentsModal: React.FC<{ isOpen: boolean; onClose: () => void; }> = 
                             className="w-full bg-gray-800/50 border border-sky-800/50 text-white px-3 py-2.5 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500"
                         />
                     </div>
-                    <div className="flex flex-col sm:flex-row gap-4">
-                        <a href={mailTo} className={`w-full flex justify-center items-center gap-3 bg-gray-800/80 text-white font-semibold px-6 py-3 rounded-lg hover:bg-gray-700 transition-all duration-300 ${selectedDocs.size === 0 ? 'opacity-50 pointer-events-none' : ''}`}>
-                            <MailIcon /> Send via Email ({selectedDocs.size})
-                        </a>
-                        <a href={whatsapp} target="_blank" rel="noopener noreferrer" className={`w-full flex justify-center items-center gap-3 bg-green-600/90 text-white font-semibold px-6 py-3 rounded-lg hover:bg-green-700 transition-all duration-300 ${selectedDocs.size === 0 ? 'opacity-50 pointer-events-none' : ''}`}>
-                            <WhatsAppIcon /> Send on WhatsApp ({selectedDocs.size})
-                        </a>
+                    <div className="flex flex-col gap-4">
+                        <button
+                            onClick={handleShare}
+                            disabled={selectedDocs.size === 0}
+                            className={`w-full flex justify-center items-center gap-3 bg-sky-500 text-white font-semibold px-6 py-3 rounded-lg hover:bg-sky-600 transition-all duration-300 ${selectedDocs.size === 0 ? 'opacity-50 pointer-events-none' : ''}`}
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                            </svg>
+                            Share Selected Documents ({selectedDocs.size})
+                        </button>
                     </div>
                 </div>
             </div>

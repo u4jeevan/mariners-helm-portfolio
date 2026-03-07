@@ -115,10 +115,11 @@ const VesselFormModal: React.FC<VesselFormModalProps> = ({
         if (validateForm()) {
             // Convert display dates back to ISO for storage
             const dataToSave = { ...formData };
-            if (dataToSave.serviceStart) dataToSave.serviceStart = parseDisplayDate(dataToSave.serviceStart);
-            if (dataToSave.serviceEnd) dataToSave.serviceEnd = parseDisplayDate(dataToSave.serviceEnd);
-            if (dataToSave.flyOutDate) dataToSave.flyOutDate = parseDisplayDate(dataToSave.flyOutDate);
-            if (dataToSave.flyInDate) dataToSave.flyInDate = parseDisplayDate(dataToSave.flyInDate);
+            const toISO = (val: any) => (typeof val === 'string' && val.includes('-')) ? val : parseDisplayDate(val);
+            if (dataToSave.serviceStart) dataToSave.serviceStart = toISO(dataToSave.serviceStart);
+            if (dataToSave.serviceEnd) dataToSave.serviceEnd = toISO(dataToSave.serviceEnd);
+            if (dataToSave.flyOutDate) dataToSave.flyOutDate = toISO(dataToSave.flyOutDate);
+            if (dataToSave.flyInDate) dataToSave.flyInDate = toISO(dataToSave.flyInDate);
 
             onSave(dataToSave as Omit<VesselExperience, 'id'>);
         }

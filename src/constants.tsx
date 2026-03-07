@@ -1,8 +1,9 @@
 import React from 'react';
 // Fix: Import HoldingWithMarketData type.
-import type { UserProfile, EducationItem, AboutPoint, Role, VesselExperience, FamilyMember, Holding, HoldingWithMarketData, EducationRecord } from './types';
+import type { UserProfile, EducationItem, Role, VesselExperience, FamilyMember, Holding, HoldingWithMarketData, EducationRecord } from './types';
 
 export const APP_VERSION = "1.0.0";
+export const BROKEN_IMAGE_PLACEHOLDER = "data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%234b5563'%3e%3cpath d='M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z'/%3e%3c/svg%3e";
 
 // --- ICONS ---
 const VesselIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /><path strokeLinecap="round" strokeLinejoin="round" d="M12 21V3" /></svg>;
@@ -12,34 +13,36 @@ const GlobalIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-6 
 
 // --- DEFAULT FAMILY DATA ---
 export const DEFAULT_FAMILY_MEMBERS: FamilyMember[] = [
-    { 
-      id: 'me', name: 'Jeevan V Damien', relation: 'Me', avatar: 'https://i.pravatar.cc/150?u=jeevan', occupation: 'Marine Engineer / App Developer', companyOrSchool: 'Self-Employed', dateOfBirth: '1988-05-20',
-      officialDocuments: [
-        { id: 'doc1', name: 'Indian Passport', number: 'Z1234567', issueDate: '2020-01-15', expiryDate: '2030-01-14', issuingAuthority: 'Govt. of India' },
-        { id: 'doc2', name: 'Aadhar', number: '**** **** 1234' },
-      ],
-      bankAccounts: [
-        { id: 'bank1', bankName: 'HDFC Bank', accountNumber: '**** **** 5678', ifscCode: 'HDFC0001234', accountType: 'NRE' }
-      ],
-      vehicles: [
-        { id: 'veh1', name: 'Royal Enfield Classic', registrationNumber: 'KL 07 XX 1234', type: 'Bike', documents: [
+  {
+    id: 'me', name: 'Jeevan V Damien', relation: 'Me', avatar: 'https://i.pravatar.cc/150?u=jeevan', occupation: 'Marine Engineer / App Developer', companyOrSchool: 'Self-Employed', dateOfBirth: '1988-05-20',
+    officialDocuments: [
+      { id: 'doc1', name: 'Indian Passport', number: 'Z1234567', issueDate: '2020-01-15', expiryDate: '2030-01-14', issuingAuthority: 'Govt. of India' },
+      { id: 'doc2', name: 'Aadhar', number: '**** **** 1234' },
+    ],
+    bankAccounts: [
+      { id: 'bank1', bankName: 'HDFC Bank', accountNumber: '**** **** 5678', ifscCode: 'HDFC0001234', accountType: 'NRE' }
+    ],
+    vehicles: [
+      {
+        id: 'veh1', name: 'Royal Enfield Classic', registrationNumber: 'KL 07 XX 1234', type: 'Bike', documents: [
           { id: 'vd1', name: 'Insurance', issueDate: '2024-03-20', expiryDate: '2025-03-19' }
-        ]}
-      ],
-      policies: [
-        { id: 'pol1', policyName: 'Term Life Insurance', provider: 'LIC India', type: 'Life' }
-      ],
-      educationRecords: [
-        { id: 'edu_rec1', name: 'Sathyabama Institute of Science and Technology', year: '2005-2009', grade: 'First Class' },
-        { id: 'edu_rec2', name: 'Marthoma Public School', year: '2004-2005', grade: 'Distinction' }
-      ]
-    },
-    { id: 'father', name: 'J C Damien', relation: 'Father', avatar: 'https://i.pravatar.cc/150?u=father', occupation: 'Retired', companyOrSchool: 'Government Service', dateOfBirth: '1955-01-15' },
-    { id: 'mother', name: 'Beena Xavier K', relation: 'Mother', avatar: 'https://i.pravatar.cc/150?u=mother', occupation: 'Homemaker', dateOfBirth: '1960-03-25' },
-    { id: 'wife', name: 'Jisna Jaison T', relation: 'Wife', avatar: 'https://i.pravatar.cc/150?u=jisna', occupation: 'Teacher', companyOrSchool: 'Private School', dateOfBirth: '1990-08-10', educationRecords: [ { id: 'edu_rec3', name: 'St. Teresa\'s College', year: '2008-2011', grade: 'First Class' }] },
-    { id: 'brother', name: 'Kevin V Damien', relation: 'Brother', avatar: 'https://i.pravatar.cc/150?u=kevin', occupation: 'Software Engineer', companyOrSchool: 'Tech Corp', dateOfBirth: '1992-12-05' },
-    { id: 'son', name: 'Jerome V Jeevan', relation: 'Son', avatar: 'https://i.pravatar.cc/150?u=jerome', companyOrSchool: 'Elementary School', dateOfBirth: '2018-06-01' },
-    { id: 'daughter', name: 'Jessica Mary Jeevan', relation: 'Daughter', avatar: 'https://i.pravatar.cc/150?u=jessica', companyOrSchool: 'Preschool', dateOfBirth: '2021-11-22' },
+        ]
+      }
+    ],
+    policies: [
+      { id: 'pol1', policyName: 'Term Life Insurance', provider: 'LIC India', type: 'Life' }
+    ],
+    educationRecords: [
+      { id: 'edu_rec1', name: 'Sathyabama Institute of Science and Technology', year: '2005-2009', grade: 'First Class' },
+      { id: 'edu_rec2', name: 'Marthoma Public School', year: '2004-2005', grade: 'Distinction' }
+    ]
+  },
+  { id: 'father', name: 'J C Damien', relation: 'Father', avatar: 'https://i.pravatar.cc/150?u=father', occupation: 'Retired', companyOrSchool: 'Government Service', dateOfBirth: '1955-01-15' },
+  { id: 'mother', name: 'Beena Xavier K', relation: 'Mother', avatar: 'https://i.pravatar.cc/150?u=mother', occupation: 'Homemaker', dateOfBirth: '1960-03-25' },
+  { id: 'wife', name: 'Jisna Jaison T', relation: 'Wife', avatar: 'https://i.pravatar.cc/150?u=jisna', occupation: 'Teacher', companyOrSchool: 'Private School', dateOfBirth: '1990-08-10', educationRecords: [{ id: 'edu_rec3', name: 'St. Teresa\'s College', year: '2008-2011', grade: 'First Class' }] },
+  { id: 'brother', name: 'Kevin V Damien', relation: 'Brother', avatar: 'https://i.pravatar.cc/150?u=kevin', occupation: 'Software Engineer', companyOrSchool: 'Tech Corp', dateOfBirth: '1992-12-05' },
+  { id: 'son', name: 'Jerome V Jeevan', relation: 'Son', avatar: 'https://i.pravatar.cc/150?u=jerome', companyOrSchool: 'Elementary School', dateOfBirth: '2018-06-01' },
+  { id: 'daughter', name: 'Jessica Mary Jeevan', relation: 'Daughter', avatar: 'https://i.pravatar.cc/150?u=jessica', companyOrSchool: 'Preschool', dateOfBirth: '2021-11-22' },
 ];
 
 // --- EDUCATION SECTION ---
@@ -68,7 +71,7 @@ export const EDUCATION_DATA: EducationItem[] = [
     details: "Cleared with Distinction",
     certificateUrl: "",
   },
-    {
+  {
     id: "edu4",
     year: "2002-2003",
     degree: "Central Board of Secondary Education, 10th",
@@ -86,7 +89,7 @@ export const DEFAULT_USER_PROFILE: UserProfile = {
     {
       title: "Marine Engineer",
       description: "Specialized in marine propulsion systems and vessel optimization with over 6 years of experience in maritime engineering.",
-      image: "https://i.imgur.com/qL8nFzY.jpeg"
+      image: "https://images.unsplash.com/photo-1590634158913-93da53401564?q=80&w=2070&auto=format&fit=crop"
     },
     {
       title: "App Developer",
@@ -96,12 +99,12 @@ export const DEFAULT_USER_PROFILE: UserProfile = {
     {
       title: "Bike Rider",
       description: "Enthusiastic about exploring new trails and adventures on two wheels.",
-      image: "https://images.unsplash.com/photo-1623835741633-de11b402377b?q=80&w=2070&auto=format&fit=crop"
+      image: "https://images.unsplash.com/photo-1558981403-c5f91ebca620?q=80&w=2070&auto=format&fit=crop"
     },
     {
       title: "Family Man",
       description: "Dedicated to maintaining a healthy work-life balance and spending quality time with family.",
-      image: "https://images.unsplash.com/photo-1541643600914-78b084683601?q=80&w=1904&auto=format&fit=crop"
+      image: "https://images.unsplash.com/photo-1511895426328-dc8714191300?q=80&w=2070&auto=format&fit=crop"
     }
   ],
   contact: {
@@ -109,20 +112,9 @@ export const DEFAULT_USER_PROFILE: UserProfile = {
     email: "u4jeevan@gmail.com",
     address: "4A, Skypark Residency,\nNorth Janatha Road, Palarivattom,\nKochi, Kerala - 682025,\nIndia"
   },
-  aboutTitle: "Passionate About Maritime Innovation",
-  aboutDescription: "With a decade of experience in marine engineering, I specialize in designing and optimizing marine propulsion systems. My work focuses on improving vessel efficiency and reducing environmental impact.",
   family: DEFAULT_FAMILY_MEMBERS,
   education: EDUCATION_DATA,
 };
-
-// --- ABOUT SECTION ---
-export const ABOUT_IMAGE = "https://images.unsplash.com/photo-1554415707-6e8cfc93fe23?q=80&w=2070&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D";
-export const ABOUT_POINTS: AboutPoint[] = [
-    { title: "Vessel Design", icon: <VesselIcon /> },
-    { title: "Propulsion Systems", icon: <PropulsionIcon /> },
-    { title: "Certified Engineer", icon: <CertifiedIcon /> },
-    { title: "Global Projects", icon: <GlobalIcon /> }
-];
 
 // --- VESSEL EXPERIENCE SECTION ---
 export const VESSEL_EXPERIENCE_DATA: VesselExperience[] = [
@@ -199,7 +191,7 @@ export const DEFAULT_HOLDINGS_DATA: HoldingWithMarketData[] = [
     purchasePrice: 65.80,
     purchaseDate: '2022-11-15',
   },
-    {
+  {
     id: '4',
     name: 'HDFC Bank',
     symbol: 'HDFCBANK.NS',

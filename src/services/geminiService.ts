@@ -1,13 +1,17 @@
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenerativeAI } from "@google/generative-ai";
 import type { MarketDataItem } from '../types';
 
-// Ensure the API key is available from environment variables
-const apiKey = process.env.API_KEY;
+// Ensure the API key is available from environment variables - try multiple sources
+// @ts-ignore
+const apiKey = import.meta.env.VITE_GEMINI_API_KEY || process.env.GEMINI_API_KEY || process.env.API_KEY;
+
+console.log("Gemini API Key Status:", apiKey ? "Loaded (Length: " + apiKey.length + ")" : "Missing");
+
 if (!apiKey) {
-  throw new Error("API_KEY environment variable is not set.");
+  console.error("Gemini API Key is missing. Please check your .env file.");
 }
 
-const ai = new GoogleGenAI({ apiKey });
+const ai = new GoogleGenerativeAI(apiKey);
 
 
 // --- Caching setup ---
@@ -17,53 +21,7 @@ interface CacheEntry<T> {
 }
 
 const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
-const FUN_FACT_CACHE_DURATION = 1 * 60 * 1000; // 1 minute
-
-const funFactCache: CacheEntry<string> = {
-  data: '',
-  timestamp: 0,
-};
-
-
 // --- Service Functions ---
-
-export const getFunTechFact = async (): Promise<string> => {
-  const now = Date.now();
-  if (funFactCache.data && (now - funFactCache.timestamp < FUN_FACT_CACHE_DURATION)) {
-    return funFactCache.data;
-  }
-
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: "Tell me a fun, one-sentence fact about technology or computer science. Make it concise and easy to understand.",
-    });
-
-    // Using the recommended .text property to extract the response
-    const fact = response.text;
-
-    if (!fact) {
-      throw new Error("No content received from Gemini API.");
-    }
-
-    const trimmedFact = fact.trim();
-    funFactCache.data = trimmedFact;
-    funFactCache.timestamp = now;
-    return trimmedFact;
-
-  } catch (error) {
-    console.error("Error fetching fun fact from Gemini:", error);
-
-    const errorMessage = error instanceof Error ? error.toString() : JSON.stringify(error);
-    if (errorMessage.includes("RESOURCE_EXHAUSTED") || errorMessage.includes("429")) {
-      // Return a default fact instead of throwing an error to keep the UI clean
-      return "Did you know? The first computer mouse was made of wood! (AI is resting, so here's a default fact.)";
-    }
-
-    throw new Error("Failed to generate a fun fact. The AI might be taking a break.");
-  }
-};
-
 
 const marketRatesCache: CacheEntry<MarketDataItem[]> = {
   data: [],
@@ -78,15 +36,13 @@ export const getMarketRates = async (): Promise<MarketDataItem[]> => {
 
   let responseText = '';
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: "Get the latest market rates for USD to INR, NIFTY 50, SENSEX, Gold (10g in INR), and Silver (1kg in INR). Provide the current value and the change from the previous day. Respond with only a JSON array where each object has 'name', 'value', 'change', and 'isPositive' (boolean) keys. The 'change' value should be a string, prefixed with '+' or '-'. Do not include any other text or markdown formatting.",
-      config: {
-        tools: [{ googleSearch: {} }],
-      },
+    const model = ai.getGenerativeModel({
+      model: "gemini-1.5-flash",
+      tools: [{ googleSearch: {} }] as any,
     });
+    const response = await model.generateContent("Get the latest market rates for USD to INR, NIFTY 50, SENSEX, Gold (10g in INR), and Silver (1kg in INR). Provide the current value and the change from the previous day. Respond with only a JSON array where each object has 'name', 'value', 'change', and 'isPositive' (boolean) keys. The 'change' value should be a string, prefixed with '+' or '-'. Do not include any other text or markdown formatting.");
 
-    responseText = response.text;
+    responseText = response.response.text();
     if (!responseText) {
       throw new Error("No content received from Gemini API.");
     }
@@ -143,15 +99,13 @@ export const getHoldingsUpdate = async (symbols: string[]): Promise<Array<{ symb
   let responseText = '';
 
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: `Get the latest market data for the following symbols: ${symbolsString}. Respond ONLY with a valid JSON array where each object has "symbol" (string), "currentPrice" (number), "change" (number, representing the day's change value), and "changeIsPositive" (boolean) keys. Do not include any surrounding text or markdown.`,
-      config: {
-        tools: [{ googleSearch: {} }],
-      },
+    const model = ai.getGenerativeModel({
+      model: "gemini-1.5-flash",
+      tools: [{ googleSearch: {} }] as any,
     });
+    const response = await model.generateContent(`You are a financial data API. Return a JSON array of market data for these symbols: ${symbolsString}. Format: [{ "symbol": "exact symbol", "currentPrice": number, "change": number, "changeIsPositive": boolean }]. Strictly JSON only. No markdown.`);
 
-    responseText = response.text;
+    responseText = response.response.text();
     if (!responseText) {
       throw new Error("No content received from Gemini API for holdings update.");
     }
@@ -192,25 +146,18 @@ export const extractDocumentData = async (base64Image: string, docType: 'certifi
     const imageData = base64Image.split(',')[1] || base64Image;
     const mimeType = base64Image.match(/^data:([^;]+);base64,/)?.[1] || 'image/jpeg';
 
-    const result = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: prompt },
-            {
-              inlineData: {
-                data: imageData,
-                mimeType: mimeType
-              }
-            }
-          ]
+    const model = ai.getGenerativeModel({ model: "gemini-1.5-flash" });
+    const result = await model.generateContent([
+      { text: prompt },
+      {
+        inlineData: {
+          data: imageData,
+          mimeType: mimeType
         }
-      ]
-    });
+      }
+    ]);
 
-    const responseText = result.text;
+    const responseText = result.response.text();
     if (!responseText) {
       throw new Error("No response from AI scanning service.");
     }

@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Section from './Section';
 import { useAuth } from '../contexts/AuthContext';
+import { useProfile } from '../contexts/ProfileContext';
 import { useEditMode } from '../contexts/EditModeContext';
 import { firestore } from '../services/firebase';
 import type { Certificate } from '../types';
@@ -15,6 +16,10 @@ const EditIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-
 const DeleteIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>;
 const ViewDocIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>;
 const CalendarIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>;
+const UpIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" /></svg>;
+const DownIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>;
+const ChevronLeftIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>;
+const ChevronRightIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>;
 
 
 interface CertificateFormModalProps {
@@ -28,6 +33,7 @@ interface CertificateFormModalProps {
 
 const initialFormData: Omit<Certificate, 'id'> = {
     name: '',
+    shortName: '',
     institute: '',
     number: '',
     issueDate: '',
@@ -50,7 +56,10 @@ const CertificateFormModal: React.FC<CertificateFormModalProps> = ({ isOpen, onC
             return null;
         }
         try {
-            const expiry = new Date(formData.expiryDate + 'T00:00:00Z');
+            const iso = formData.expiryDate.includes('-') ? formData.expiryDate : parseDisplayDate(formData.expiryDate);
+            if (!iso) return null;
+            const expiry = new Date(iso + 'T00:00:00Z');
+            if (isNaN(expiry.getTime())) return null;
             expiry.setMonth(expiry.getMonth() - months);
             return expiry;
         } catch (e) {
@@ -142,6 +151,7 @@ const CertificateFormModal: React.FC<CertificateFormModalProps> = ({ isOpen, onC
                     setFormData(prev => ({
                         ...prev,
                         name: extractedData.name || prev.name,
+                        shortName: prev.shortName, // Preserve existing shortName if any
                         number: extractedData.number || prev.number,
                         issueDate: extractedData.issueDate ? formatDisplayDate(extractedData.issueDate) : prev.issueDate,
                         expiryDate: extractedData.expiryDate ? formatDisplayDate(extractedData.expiryDate) : prev.expiryDate,
@@ -162,8 +172,9 @@ const CertificateFormModal: React.FC<CertificateFormModalProps> = ({ isOpen, onC
         e.preventDefault();
         if (validateForm()) {
             const dataToSave = { ...formData };
-            if (dataToSave.issueDate) dataToSave.issueDate = parseDisplayDate(dataToSave.issueDate);
-            if (dataToSave.expiryDate) dataToSave.expiryDate = parseDisplayDate(dataToSave.expiryDate);
+            const toISO = (val: any) => (typeof val === 'string' && val.includes('-')) ? val : parseDisplayDate(val);
+            if (dataToSave.issueDate) dataToSave.issueDate = toISO(dataToSave.issueDate);
+            if (dataToSave.expiryDate) dataToSave.expiryDate = toISO(dataToSave.expiryDate);
             onSave(dataToSave as Omit<Certificate, 'id'>);
         }
     };
@@ -235,6 +246,22 @@ const CertificateFormModal: React.FC<CertificateFormModalProps> = ({ isOpen, onC
                             {nameSuggestions.map((name) => <option key={name} value={name} />)}
                         </datalist>
                         {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name}</p>}
+                    </div>
+
+                    <div>
+                        <label htmlFor="shortName" className="block text-sm font-medium text-gray-300 mb-1">
+                            Short Name (Abbreviation)
+                        </label>
+                        <input
+                            type="text"
+                            id="shortName"
+                            name="shortName"
+                            value={formData.shortName || ''}
+                            onChange={handleChange}
+                            className="w-full bg-gray-800/50 border border-sky-800/50 text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500"
+                            autoComplete="off"
+                            placeholder="e.g. COC vs Certificate of Competence"
+                        />
                     </div>
 
                     <div>
@@ -321,7 +348,6 @@ const CertificateFormModal: React.FC<CertificateFormModalProps> = ({ isOpen, onC
                                     type="number"
                                     id="reminderMonths"
                                     name="reminderMonths"
-                                    // Fix: Use nullish coalescing operator '??' to handle undefined values correctly for the input's value prop. This ensures the value is either a number or an empty string, satisfying the type requirements.
                                     value={formData.reminderMonths ?? ''}
                                     onChange={handleChange}
                                     min="1"
@@ -405,17 +431,85 @@ const calculateRemainingTime = (expiryDateString?: string): { text: string; isPa
 
 const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => {
     const { user } = useAuth();
+    const { targetUid } = useProfile();
     const { isEditMode } = useEditMode();
     const [certificates, setCertificates] = useState<Certificate[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingCertificate, setEditingCertificate] = useState<Certificate | null>(null);
     const [confirmModalState, setConfirmModalState] = useState({ isOpen: false, certificateId: '' });
+    const [currentPage, setCurrentPage] = useState(1);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState('All');
+    const pageSize = 10;
+
+
+    const filteredCertificates = useMemo(() => {
+        let filtered = certificates;
+
+        // Apply Status Filter
+        if (statusFilter !== 'All') {
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+
+            filtered = filtered.filter(cert => {
+                if (!cert.expiryDate) return statusFilter === 'No Expiry';
+
+                const expiryDate = new Date(cert.expiryDate + 'T00:00:00Z');
+                const diffTime = expiryDate.getTime() - today.getTime();
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+                if (diffDays < 0) return statusFilter === 'Expired';
+                if (diffDays <= 90) return statusFilter === 'Expires Soon';
+                return statusFilter === 'Valid';
+            });
+        }
+
+        // Apply Search Query
+        if (searchQuery.trim()) {
+            const query = searchQuery.toLowerCase();
+            filtered = filtered.filter(c =>
+                c.name.toLowerCase().includes(query) ||
+                (c.shortName?.toLowerCase().includes(query)) ||
+                c.institute.toLowerCase().includes(query) ||
+                c.number.toLowerCase().includes(query)
+            );
+        }
+
+        return filtered;
+    }, [certificates, searchQuery, statusFilter]);
+
+
+    const totalPages = Math.max(1, Math.ceil(filteredCertificates.length / pageSize));
+    const paginatedCertificates = useMemo(() => {
+        return filteredCertificates.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+    }, [filteredCertificates, currentPage]);
+
+    // Reset page on search or filter change
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [searchQuery, statusFilter]);
+
+
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            const target = e.target as HTMLElement;
+            if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return;
+
+            if (e.key === 'ArrowRight') {
+                setCurrentPage(p => Math.min(p + 1, totalPages));
+            } else if (e.key === 'ArrowLeft') {
+                setCurrentPage(p => Math.max(p - 1, 1));
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [totalPages]);
 
 
     useEffect(() => {
         const fetchCertificates = async () => {
-            if (!user) {
+            if (!targetUid) {
                 const defaultCerts = COMMON_CERTIFICATE_NAMES.slice(0, 6).map((name, index) => ({
                     id: `default-${index}`,
                     name,
@@ -434,16 +528,23 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
 
             try {
                 setIsLoading(true);
-                const certsCollectionRef = firestore.collection(`users/${user.uid}/certificates`);
-                const q = certsCollectionRef.orderBy('issueDate', 'desc');
-                const querySnapshot = await q.get();
+                const certsCollectionRef = firestore.collection(`users/${targetUid}/certificates`);
+                const querySnapshot = await certsCollectionRef.get();
 
                 const userCertificates = querySnapshot.docs.map(doc => ({
                     id: doc.id,
                     ...doc.data(),
                 } as Certificate));
 
-                setCertificates(userCertificates);
+                // Sort by sortOrder if available, otherwise by issueDate
+                const sortedCerts = userCertificates.sort((a, b) => {
+                    const orderA = a.sortOrder ?? 999999;
+                    const orderB = b.sortOrder ?? 999999;
+                    if (orderA !== orderB) return orderA - orderB;
+                    return new Date(b.issueDate).getTime() - new Date(a.issueDate).getTime();
+                });
+
+                setCertificates(sortedCerts);
             } catch (error) {
                 console.error("Error fetching certificates from Firestore:", error);
             } finally {
@@ -452,7 +553,7 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
         };
 
         fetchCertificates();
-    }, [user]);
+    }, [targetUid]);
 
     const nameSuggestions = useMemo(() => {
         const userNames = certificates.map(c => c.name);
@@ -497,8 +598,10 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
         if (editingCertificate) {
             try {
                 const certDocRef = firestore.collection(`users/${user.uid}/certificates`).doc(editingCertificate.id);
-                await certDocRef.set(certificateData);
-                setCertificates(prev => prev.map(c => c.id === editingCertificate.id ? { ...certificateData, id: c.id } : c));
+                // Preserve sortOrder when editing
+                const updatedData = { ...certificateData, sortOrder: editingCertificate.sortOrder };
+                await certDocRef.set(updatedData);
+                setCertificates(prev => prev.map(c => c.id === editingCertificate.id ? { ...updatedData, id: c.id } : c));
             } catch (error) {
                 console.error("Error updating certificate: ", error);
                 alert("Failed to update certificate.");
@@ -506,15 +609,48 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
         } else {
             try {
                 const certsCollectionRef = firestore.collection(`users/${user.uid}/certificates`);
-                const newDocRef = await certsCollectionRef.add(certificateData);
-                const newCertificate = { ...certificateData, id: newDocRef.id };
-                setCertificates(prev => [newCertificate, ...prev].sort((a, b) => new Date(b.issueDate).getTime() - new Date(a.issueDate).getTime()));
+                // Find next available sortOrder
+                const nextOrder = certificates.length > 0
+                    ? Math.max(...certificates.map(c => c.sortOrder ?? 0)) + 1
+                    : 0;
+
+                const finalData = { ...certificateData, sortOrder: nextOrder };
+                const newDocRef = await certsCollectionRef.add(finalData);
+                const newCertificate = { ...finalData, id: newDocRef.id };
+                setCertificates(prev => [...prev, newCertificate].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)));
             } catch (error) {
                 console.error("Error adding certificate: ", error);
                 alert("Failed to add new certificate.");
             }
         }
         setIsModalOpen(false);
+    };
+
+    const moveCertificate = async (index: number, direction: 'up' | 'down') => {
+        if (!user) return;
+        const actualIndex = (currentPage - 1) * pageSize + index;
+        const newIndex = direction === 'up' ? actualIndex - 1 : actualIndex + 1;
+
+        if (newIndex < 0 || newIndex >= certificates.length) return;
+
+        const newCerts = [...certificates];
+        const [moved] = newCerts.splice(actualIndex, 1);
+        newCerts.splice(newIndex, 0, moved);
+
+        const updatedCerts = newCerts.map((c, i) => ({ ...c, sortOrder: i }));
+        setCertificates(updatedCerts);
+
+        try {
+            const batch = firestore.batch();
+            updatedCerts.forEach((cert) => {
+                const ref = firestore.collection(`users/${user.uid}/certificates`).doc(cert.id);
+                batch.update(ref, { sortOrder: cert.sortOrder });
+            });
+            await batch.commit();
+        } catch (error) {
+            console.error("Failed to save certificate order:", error);
+            alert("Failed to save new order to database.");
+        }
     };
 
     const handleToggleReminderSet = async (certificateId: string) => {
@@ -553,36 +689,84 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
             title="Professional Qualifications"
             description="A collection of my key maritime certifications, ensuring compliance and expertise in all operations."
         >
-            {user && isEditMode && !isPublicView && (
-                <div className="text-center mb-12">
-                    <button
-                        onClick={handleOpenAddModal}
-                        className="inline-flex items-center bg-sky-500 text-white font-semibold px-6 py-3 rounded-lg hover:bg-sky-600 transition-all duration-300 shadow-lg shadow-sky-500/30"
-                    >
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
-                        Add Certificate
-                    </button>
+            <div className="flex flex-col md:flex-row items-center justify-between mb-8 gap-4">
+                <div className="flex flex-col md:flex-row items-center gap-4 w-full md:w-auto">
+                    {user && isEditMode && !isPublicView && (
+                        <button
+                            onClick={handleOpenAddModal}
+                            className="inline-flex items-center bg-sky-500 text-white font-semibold px-6 py-3 rounded-lg hover:bg-sky-600 transition-all duration-300 shadow-lg shadow-sky-500/30 w-full md:w-auto whitespace-nowrap"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
+                            Add Certificate
+                        </button>
+                    )}
+
+                    <div className="relative w-full md:w-48">
+                        <select
+                            value={statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value)}
+                            className="w-full bg-gray-900/50 border border-sky-800/50 text-white px-4 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all appearance-none cursor-pointer"
+                        >
+                            <option value="All">All Status</option>
+                            <option value="Valid">Valid</option>
+                            <option value="Expires Soon">Expires Soon</option>
+                            <option value="Expired">Expired</option>
+                            <option value="No Expiry">No Expiry</option>
+                        </select>
+                        <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-gray-400">
+                            <DownIcon />
+                        </div>
+                    </div>
                 </div>
-            )}
+
+                <div className="relative w-full md:w-80">
+                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <svg className="h-4 w-4 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                    </span>
+                    <input
+                        type="text"
+                        placeholder="Search certificates..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="w-full bg-gray-900/50 border border-sky-800/50 text-white pl-10 pr-4 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all"
+                    />
+                    {searchQuery && (
+                        <button
+                            onClick={() => setSearchQuery('')}
+                            className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-white"
+                        >
+                            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    )}
+                </div>
+            </div>
+
 
             {isLoading ? (
                 <div className="text-center text-gray-400">Loading certificates...</div>
-            ) : certificates.length > 0 ? (
+            ) : filteredCertificates.length > 0 ? (
                 <div className="overflow-x-auto bg-gray-900/50 rounded-xl glow-border p-1 shadow-2xl shadow-sky-900/20">
                     <table className="min-w-full divide-y divide-gray-800">
                         <thead className="bg-gray-800/50">
                             <tr>
-                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-sky-300 uppercase tracking-wider">Certificate</th>
-                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-sky-300 uppercase tracking-wider">Number</th>
-                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-sky-300 uppercase tracking-wider">Dates</th>
-                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-sky-300 uppercase tracking-wider">Status</th>
-                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-sky-300 uppercase tracking-wider">Time Left</th>
-                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-sky-300 uppercase tracking-wider">Reminder</th>
-                                {user && isEditMode && !isPublicView && <th scope="col" className="px-6 py-3 text-right text-xs font-medium text-sky-300 uppercase tracking-wider">Actions</th>}
+                                <th scope="col" className="px-3 md:px-6 py-3 text-left text-xs font-medium text-sky-300 uppercase tracking-wider sticky left-0 z-20 bg-gray-900 border-r border-gray-800 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.5)]">
+                                    Certificate
+                                </th>
+                                {user && isEditMode && !isPublicView && <th scope="col" className="px-3 md:px-6 py-3 text-left text-xs font-medium text-sky-300 uppercase tracking-wider">Order</th>}
+                                <th scope="col" className="px-3 md:px-6 py-3 text-left text-xs font-medium text-sky-300 uppercase tracking-wider">Number</th>
+                                <th scope="col" className="px-3 md:px-6 py-3 text-left text-xs font-medium text-sky-300 uppercase tracking-wider">Dates</th>
+                                <th scope="col" className="px-3 md:px-6 py-3 text-left text-xs font-medium text-sky-300 uppercase tracking-wider">Status</th>
+                                <th scope="col" className="px-3 md:px-6 py-3 text-left text-xs font-medium text-sky-300 uppercase tracking-wider">Time Left</th>
+                                {!isPublicView && <th scope="col" className="px-3 md:px-6 py-3 text-left text-xs font-medium text-sky-300 uppercase tracking-wider">Reminder</th>}
+                                {user && isEditMode && !isPublicView && <th scope="col" className="px-3 md:px-6 py-3 text-right text-xs font-medium text-sky-300 uppercase tracking-wider">Actions</th>}
                             </tr>
                         </thead>
                         <tbody className="bg-gray-900/30 divide-y divide-gray-800">
-                            {certificates.map(cert => {
+                            {paginatedCertificates.map((cert, idx) => {
                                 const today = new Date();
                                 today.setHours(0, 0, 0, 0);
                                 const expiryDate = cert.expiryDate ? new Date(cert.expiryDate + 'T00:00:00Z') : null;
@@ -604,23 +788,55 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
 
                                 return (
                                     <tr key={cert.id} className="hover:bg-sky-900/20 transition-colors duration-200">
-                                        <td className="px-6 py-4 min-w-[250px]">
-                                            <div className="text-sm font-medium text-white line-clamp-3" title={cert.name}>{cert.name}</div>
-                                            <div className="text-xs text-gray-400">{cert.institute}</div>
+                                        <td className="px-3 md:px-6 py-4 min-w-[140px] md:min-w-[250px] sticky left-0 z-20 bg-gray-900 border-r border-gray-800 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.5)]">
+                                            <div className="flex flex-col">
+                                                {cert.shortName && <span className="text-sm font-bold text-white">{cert.shortName}</span>}
+                                                <span
+                                                    className={`
+                                                        ${cert.shortName ? 'text-[10px] md:text-xs text-gray-400 hidden md:block' : 'text-sm font-medium text-white'}
+                                                    `}
+                                                    title={cert.name}
+                                                >
+                                                    {cert.name}
+                                                </span>
+                                            </div>
+                                            <div className="text-[10px] md:text-xs text-sky-500 mt-1">{cert.institute}</div>
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-sky-400 font-mono">
+                                        {user && isEditMode && !isPublicView && (
+                                            <td className="px-3 md:px-6 py-4 whitespace-nowrap">
+                                                <div className="flex flex-col gap-1">
+                                                    <button
+                                                        onClick={() => moveCertificate(idx, 'up')}
+                                                        disabled={(currentPage === 1 && idx === 0)}
+                                                        className="p-1 rounded bg-gray-800 hover:bg-sky-500/20 text-gray-400 hover:text-sky-300 disabled:opacity-30 disabled:hover:bg-gray-800 disabled:hover:text-gray-400 transition-colors"
+                                                        aria-label="Move Up"
+                                                    >
+                                                        <UpIcon />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => moveCertificate(idx, 'down')}
+                                                        disabled={(currentPage === totalPages && idx === paginatedCertificates.length - 1)}
+                                                        className="p-1 rounded bg-gray-800 hover:bg-sky-500/20 text-gray-400 hover:text-sky-300 disabled:opacity-30 disabled:hover:bg-gray-800 disabled:hover:text-gray-400 transition-colors"
+                                                        aria-label="Move Down"
+                                                    >
+                                                        <DownIcon />
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        )}
+                                        <td className="px-3 md:px-6 py-4 whitespace-nowrap text-xs md:text-sm text-sky-400 font-mono">
                                             {cert.number}
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-300">
+                                        <td className="px-3 md:px-6 py-4 whitespace-nowrap text-[10px] md:text-sm text-gray-300">
                                             <div>Issued: {formatDate(cert.issueDate)}</div>
                                             <div>Expires: {formatDate(cert.expiryDate)}</div>
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <span className={`px-2.5 py-0.5 inline-flex text-xs leading-5 font-semibold rounded-full ${status.color}`}>
+                                        <td className="px-3 md:px-6 py-4 whitespace-nowrap">
+                                            <span className={`px-2 py-0.5 inline-flex text-[10px] md:text-xs leading-5 font-semibold rounded-full ${status.color}`}>
                                                 {status.text}
                                             </span>
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold">
+                                        <td className="px-3 md:px-6 py-4 whitespace-nowrap text-[10px] md:text-sm font-semibold">
                                             {remainingTime ? (
                                                 <span className={remainingTime.isPast ? 'text-red-400' : 'text-yellow-400'}>
                                                     {remainingTime.text}
@@ -629,61 +845,63 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
                                                 <span className="text-gray-500">-</span>
                                             )}
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm">
-                                            {(() => {
-                                                if (isPublicView || !cert.wantsReminder || !cert.expiryDate) return <span className="text-gray-500">-</span>;
+                                        {!isPublicView && (
+                                            <td className="px-3 md:px-6 py-4 whitespace-nowrap text-xs md:text-sm">
+                                                {(() => {
+                                                    if (!cert.wantsReminder || !cert.expiryDate) return <span className="text-gray-500">-</span>;
 
-                                                const reminderText = cert.reminderMonths ? `(${cert.reminderMonths} mo. prior)` : '';
-                                                let reminderDate = cert.expiryDate;
-                                                if (cert.reminderMonths && cert.reminderMonths > 0) {
-                                                    try {
-                                                        const expiry = new Date(cert.expiryDate + 'T00:00:00Z');
-                                                        expiry.setMonth(expiry.getMonth() - cert.reminderMonths);
-                                                        reminderDate = expiry.toISOString().split('T')[0];
-                                                    } catch (e) { /* fallback to expiry date */ }
-                                                }
+                                                    const reminderText = cert.reminderMonths ? `(${cert.reminderMonths} mo. prior)` : '';
+                                                    let reminderDate = cert.expiryDate;
+                                                    if (cert.reminderMonths && cert.reminderMonths > 0) {
+                                                        try {
+                                                            const expiry = new Date(cert.expiryDate + 'T00:00:00Z');
+                                                            expiry.setMonth(expiry.getMonth() - cert.reminderMonths);
+                                                            reminderDate = expiry.toISOString().split('T')[0];
+                                                        } catch (e) { /* fallback to expiry date */ }
+                                                    }
 
-                                                return (
-                                                    <div className="flex items-center gap-2">
-                                                        <input
-                                                            type="checkbox"
-                                                            id={`reminder-set-${cert.id}`}
-                                                            checked={cert.reminderSet || false}
-                                                            onChange={() => handleToggleReminderSet(cert.id)}
-                                                            className="h-4 w-4 rounded border-gray-600 bg-gray-700 text-sky-500 focus:ring-sky-600 cursor-pointer"
-                                                            disabled={!user}
-                                                            aria-label="Mark reminder as set"
-                                                        />
-                                                        {cert.reminderSet ? (
-                                                            <span className="inline-flex items-center text-xs px-2.5 py-1.5 bg-green-500/10 text-green-300 rounded-full cursor-default">
-                                                                <CalendarIcon /> Added Reminder {reminderText}
-                                                            </span>
-                                                        ) : (
-                                                            <a
-                                                                href={generateGoogleCalendarLink(`Certificate Renewal: ${cert.name}`, reminderDate, `Renew certificate: ${cert.name} (No: ${cert.number})`)}
-                                                                target="_blank"
-                                                                rel="noopener noreferrer"
-                                                                className="inline-flex items-center text-xs px-2.5 py-1.5 bg-yellow-500/10 text-yellow-300 rounded-full hover:bg-yellow-500/20 transition-colors"
-                                                            >
-                                                                <CalendarIcon /> Add to Calendar
-                                                            </a>
-                                                        )}
-                                                    </div>
-                                                );
-                                            })()}
-                                        </td>
+                                                    return (
+                                                        <div className="flex items-center gap-2">
+                                                            <input
+                                                                type="checkbox"
+                                                                id={`reminder-set-${cert.id}`}
+                                                                checked={cert.reminderSet || false}
+                                                                onChange={() => handleToggleReminderSet(cert.id)}
+                                                                className="h-4 w-4 rounded border-gray-600 bg-gray-700 text-sky-500 focus:ring-sky-600 cursor-pointer"
+                                                                disabled={!user}
+                                                                aria-label="Mark reminder as set"
+                                                            />
+                                                            {cert.reminderSet ? (
+                                                                <span className="inline-flex items-center text-[10px] md:text-xs px-2 md:px-2.5 py-1.5 bg-green-500/10 text-green-300 rounded-full cursor-default">
+                                                                    <CalendarIcon /> <span className="hidden md:inline">Added Reminder</span> {reminderText}
+                                                                </span>
+                                                            ) : (
+                                                                <a
+                                                                    href={generateGoogleCalendarLink(`Certificate Renewal: ${cert.name}`, reminderDate, `Renew certificate: ${cert.name} (No: ${cert.number})`)}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    className="inline-flex items-center text-[10px] md:text-xs px-2 md:px-2.5 py-1.5 bg-yellow-500/10 text-yellow-300 rounded-full hover:bg-yellow-500/20 transition-colors"
+                                                                >
+                                                                    <CalendarIcon /> <span className="hidden md:inline">Add to Calendar</span><span className="md:hidden">Add</span>
+                                                                </a>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })()}
+                                            </td>
+                                        )}
                                         {user && isEditMode && !isPublicView && (
-                                            <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                                <div className="flex items-center justify-end gap-2">
+                                            <td className="px-3 md:px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                                <div className="flex items-center justify-end gap-1 md:gap-2">
                                                     {cert.documentUrl && (
-                                                        <a href={cert.documentUrl} target="_blank" rel="noopener noreferrer" className="p-2 rounded-full text-gray-400 hover:bg-sky-500/20 hover:text-sky-300 transition-colors" aria-label="View Document">
+                                                        <a href={cert.documentUrl} target="_blank" rel="noopener noreferrer" className="p-1.5 md:p-2 rounded-full text-gray-400 hover:bg-sky-500/20 hover:text-sky-300 transition-colors" aria-label="View Document">
                                                             <ViewDocIcon />
                                                         </a>
                                                     )}
-                                                    <button onClick={() => handleOpenEditModal(cert)} className="p-2 rounded-full text-gray-400 hover:bg-sky-500/20 hover:text-sky-300 transition-colors" aria-label="Edit Certificate">
+                                                    <button onClick={() => handleOpenEditModal(cert)} className="p-1.5 md:p-2 rounded-full text-gray-400 hover:bg-sky-500/20 hover:text-sky-300 transition-colors" aria-label="Edit Certificate">
                                                         <EditIcon />
                                                     </button>
-                                                    <button onClick={() => promptDeleteCertificate(cert.id)} className="p-2 rounded-full text-gray-400 hover:bg-red-500/20 hover:text-red-300 transition-colors" aria-label="Delete Certificate">
+                                                    <button onClick={() => promptDeleteCertificate(cert.id)} className="p-1.5 md:p-2 rounded-full text-gray-400 hover:bg-red-500/20 hover:text-red-300 transition-colors" aria-label="Delete Certificate">
                                                         <DeleteIcon />
                                                     </button>
                                                 </div>
@@ -699,6 +917,44 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
                 <div className="text-center text-gray-500 py-10">
                     <p>No certificates found.</p>
                     {user && isEditMode && <p className="mt-2">Click "Add Certificate" to start building your qualifications list.</p>}
+                </div>
+            )}
+
+            {/* Pagination Controls */}
+            {filteredCertificates.length > pageSize && (
+                <div className="flex items-center justify-between mt-8 px-2">
+                    <div className="text-xs text-gray-500 font-medium">
+                        Showing <span className="text-sky-400">{(currentPage - 1) * pageSize + 1}</span> to <span className="text-sky-400">{Math.min(currentPage * pageSize, filteredCertificates.length)}</span> of <span className="text-sky-400">{filteredCertificates.length}</span> certificates
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                            disabled={currentPage === 1}
+                            className="p-2 rounded-lg bg-gray-800/80 border border-sky-900/50 text-sky-300 hover:bg-sky-500/10 disabled:opacity-30 disabled:hover:bg-gray-800/80 transition-all font-semibold flex items-center gap-1"
+                        >
+                            <ChevronLeftIcon />
+                            <span className="hidden sm:inline">Previous</span>
+                        </button>
+                        <div className="flex items-center gap-1">
+                            {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
+                                <button
+                                    key={page}
+                                    onClick={() => setCurrentPage(page)}
+                                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold transition-all ${currentPage === page ? 'bg-sky-500 text-white' : 'bg-gray-800/50 text-gray-400 hover:bg-sky-500/10 hover:text-sky-300'}`}
+                                >
+                                    {page}
+                                </button>
+                            ))}
+                        </div>
+                        <button
+                            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                            disabled={currentPage === totalPages}
+                            className="p-2 rounded-lg bg-gray-800/80 border border-sky-900/50 text-sky-300 hover:bg-sky-500/10 disabled:opacity-30 disabled:hover:bg-gray-800/80 transition-all font-semibold flex items-center gap-1"
+                        >
+                            <span className="hidden sm:inline">Next</span>
+                            <ChevronRightIcon />
+                        </button>
+                    </div>
                 </div>
             )}
 

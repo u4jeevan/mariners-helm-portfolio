@@ -94,11 +94,6 @@ export interface FamilyMember {
   educationRecords?: EducationRecord[];
 }
 
-export interface AboutPoint {
-  title: string;
-  icon: React.ReactNode;
-}
-
 export interface Role {
   title: string;
   description: string;
@@ -115,15 +110,13 @@ export interface UserProfile {
   name: string;
   roles: Role[];
   contact: ContactInfo;
-  aboutTitle: string;
-  aboutDescription: string;
   family: FamilyMember[];
   education: EducationItem[];
   nriStatus?: any;
 }
 
 export interface VesselExperience {
-  id:string;
+  id: string;
   image: string;
   name: string;
   company?: string;
@@ -145,6 +138,7 @@ export interface VesselExperience {
 export interface Certificate {
   id: string;
   name: string;
+  shortName?: string;
   institute: string;
   number: string;
   issueDate: string; // "YYYY-MM-DD"
@@ -153,6 +147,7 @@ export interface Certificate {
   wantsReminder?: boolean;
   reminderMonths?: number;
   reminderSet?: boolean;
+  sortOrder?: number;
 }
 
 export interface MarketDataItem {

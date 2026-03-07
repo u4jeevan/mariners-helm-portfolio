@@ -96,7 +96,16 @@ const MemberInputGroup: React.FC<{
                     src={convertGoogleDriveLink(member.avatar) || BROKEN_IMAGE_PLACEHOLDER}
                     alt={`${member.name} preview`}
                     className="w-16 h-16 rounded-md object-cover bg-gray-800 border border-gray-600 shrink-0"
+                    referrerPolicy="no-referrer"
                     onError={(e) => {
+                        const currentSrc = e.currentTarget.src;
+                        if (currentSrc.includes('googleusercontent.com') || currentSrc.includes('drive.google.com/thumbnail')) {
+                            const fileIdMatch = member.avatar.match(/[-\w]{25,}/);
+                            if (fileIdMatch && !currentSrc.includes('thumbnail')) {
+                                e.currentTarget.src = `https://drive.google.com/thumbnail?id=${fileIdMatch[0]}&sz=w1000`;
+                                return;
+                            }
+                        }
                         if (e.currentTarget.src !== BROKEN_IMAGE_PLACEHOLDER) {
                             e.currentTarget.src = BROKEN_IMAGE_PLACEHOLDER;
                         }

@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import type { UserProfile, Role, ContactInfo } from '../types';
 import { useProfile } from '../contexts/ProfileContext';
 import { convertGoogleDriveLink } from '../utils';
+import { BROKEN_IMAGE_PLACEHOLDER } from '../constants';
 
 const TrashIcon = () => (
     <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -10,7 +11,6 @@ const TrashIcon = () => (
     </svg>
 );
 
-const BROKEN_IMAGE_PLACEHOLDER = "data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%234b5563'%3e%3cpath d='M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z'/%3e%3c/svg%3e";
 
 const ProfileEditModal: React.FC = () => {
     const { profile, saveProfile, isEditModalOpen, setIsEditModalOpen } = useProfile();
@@ -35,7 +35,7 @@ const ProfileEditModal: React.FC = () => {
             contact: { ...prev.contact, [name]: value }
         }));
     };
-    
+
     const handleRoleChange = (index: number, field: keyof Role, value: string) => {
         const newRoles = [...formData.roles];
         newRoles[index] = { ...newRoles[index], [field]: value };
@@ -53,7 +53,7 @@ const ProfileEditModal: React.FC = () => {
             setFormData(prev => ({ ...prev, roles: newRoles }));
         }
     };
-    
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsSaving(true);
@@ -86,7 +86,7 @@ const ProfileEditModal: React.FC = () => {
                     </div>
                     {/* Contact Info */}
                     <div className="space-y-4 border-t border-sky-800/50 pt-6">
-                         <h3 className="text-lg font-semibold text-white -mb-2">Contact Information</h3>
+                        <h3 className="text-lg font-semibold text-white -mb-2">Contact Information</h3>
                         <div>
                             <label htmlFor="phone" className="block text-sm font-medium text-gray-300 mb-1">Phone</label>
                             <input type="tel" id="phone" name="phone" value={formData.contact.phone} onChange={handleContactChange} className="w-full bg-gray-800/50 border border-sky-800/50 text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500" />
@@ -133,7 +133,7 @@ const ProfileEditModal: React.FC = () => {
                                             </p>
                                         </div>
                                         <img
-                                            key={role.image} 
+                                            key={role.image}
                                             src={convertGoogleDriveLink(role.image) || BROKEN_IMAGE_PLACEHOLDER}
                                             alt="Role preview"
                                             className="w-16 h-16 rounded-md object-cover bg-gray-800 border border-gray-600 shrink-0"

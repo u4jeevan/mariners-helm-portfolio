@@ -16,6 +16,7 @@ const CarIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5
 const ShieldIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.286zm0 13.036h.008v.008H12v-.008z" /></svg>;
 const GraduationCapIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M4.26 10.147a60.436 60.436 0 00-.491 6.347A48.627 48.627 0 0112 20.904a48.627 48.627 0 018.232-4.41 60.46 60.46 0 00-.491-6.347m-15.482 0a50.57 50.57 0 00-2.658-.813A59.905 59.905 0 0112 3.493a59.902 59.902 0 0110.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0l-.07.07m15.482 0l.07.07m0 0l-5.223 5.223m0 0l-5.223-5.223" /></svg>;
 const CalendarIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>;
+const SearchIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>;
 const TrashIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>;
 const CloseIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>;
 const EditIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.5L16.732 3.732z" /></svg>;
@@ -53,7 +54,10 @@ const ReminderSection = ({ item, onDataChange, idPrefix }: { item: { wantsRemind
         const months = Number(item.reminderMonths);
         if (!item.wantsReminder || !item.expiryDate || !months || months < 1) return null;
         try {
-            const expiry = new Date(item.expiryDate + 'T00:00:00Z');
+            const iso = item.expiryDate.includes('-') ? item.expiryDate : parseDisplayDate(item.expiryDate);
+            if (!iso) return null;
+            const expiry = new Date(iso + 'T00:00:00Z');
+            if (isNaN(expiry.getTime())) return null;
             expiry.setMonth(expiry.getMonth() - months);
             return expiry;
         } catch (e) {
@@ -171,12 +175,17 @@ const NestedDocsManager = ({ docs, onDocChange, onAddDoc, onRemoveDoc, isEditing
                         if (isEditing || !doc.wantsReminder || !doc.expiryDate) return null;
 
                         const reminderText = doc.reminderMonths ? `(${doc.reminderMonths} mo. prior)` : '';
-                        let reminderDate = doc.expiryDate;
-                        if (doc.reminderMonths && doc.reminderMonths > 0) {
+                        let reminderDate = doc.expiryDate || '';
+                        if (doc.reminderMonths && doc.reminderMonths > 0 && doc.expiryDate) {
                             try {
-                                const expiry = new Date(doc.expiryDate + 'T00:00:00Z');
-                                expiry.setMonth(expiry.getMonth() - doc.reminderMonths);
-                                reminderDate = expiry.toISOString().split('T')[0];
+                                const iso = doc.expiryDate.includes('-') ? doc.expiryDate : parseDisplayDate(doc.expiryDate);
+                                if (iso) {
+                                    const expiry = new Date(iso + 'T00:00:00Z');
+                                    if (!isNaN(expiry.getTime())) {
+                                        expiry.setMonth(expiry.getMonth() - doc.reminderMonths);
+                                        reminderDate = expiry.toISOString().split('T')[0];
+                                    }
+                                }
                             } catch (e) { /* fallback to expiry date */ }
                         }
 
@@ -247,7 +256,7 @@ interface DocumentItemProps {
     onNestedReminderSetToggle: (docCat: DocCategory, docIndex: number) => void;
 }
 
-const DocumentItem: React.FC<DocumentItemProps> = ({ item, activeTab, isExpanded, isEditing, isEditMode, editingData, suggestions, onToggleExpand, onStartEdit, onCancelEdit, onSaveEdit, onRemove, onEditingDataChange, onNestedDocChange, onAddNestedDoc, onRemoveNestedDoc, onReminderSetToggle, onNestedReminderSetToggle }) => {
+const DocumentItem: React.FC<DocumentItemProps> = React.memo(({ item, activeTab, isExpanded, isEditing, isEditMode, editingData, suggestions, onToggleExpand, onStartEdit, onCancelEdit, onSaveEdit, onRemove, onEditingDataChange, onNestedDocChange, onAddNestedDoc, onRemoveNestedDoc, onReminderSetToggle, onNestedReminderSetToggle }) => {
     const [isScanning, setIsScanning] = useState(false);
     const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -324,12 +333,17 @@ const DocumentItem: React.FC<DocumentItemProps> = ({ item, activeTab, isExpanded
                             if (!doc.wantsReminder || !doc.expiryDate) return null;
 
                             const reminderText = doc.reminderMonths ? `(${doc.reminderMonths} mo. prior)` : '';
-                            let reminderDate = doc.expiryDate;
-                            if (doc.reminderMonths && doc.reminderMonths > 0) {
+                            let reminderDate = doc.expiryDate || '';
+                            if (doc.reminderMonths && doc.reminderMonths > 0 && doc.expiryDate) {
                                 try {
-                                    const expiry = new Date(doc.expiryDate + 'T00:00:00Z');
-                                    expiry.setMonth(expiry.getMonth() - doc.reminderMonths);
-                                    reminderDate = expiry.toISOString().split('T')[0];
+                                    const iso = doc.expiryDate.includes('-') ? doc.expiryDate : parseDisplayDate(doc.expiryDate);
+                                    if (iso) {
+                                        const expiry = new Date(iso + 'T00:00:00Z');
+                                        if (!isNaN(expiry.getTime())) {
+                                            expiry.setMonth(expiry.getMonth() - doc.reminderMonths);
+                                            reminderDate = expiry.toISOString().split('T')[0];
+                                        }
+                                    }
                                 } catch (e) { /* fallback to expiry date */ }
                             }
 
@@ -596,7 +610,7 @@ const DocumentItem: React.FC<DocumentItemProps> = ({ item, activeTab, isExpanded
             </div>
         </div>
     );
-};
+});
 
 
 // --- Main Modal ---
@@ -606,6 +620,7 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
     const [isSaving, setIsSaving] = useState(false);
     const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
     const [editingItem, setEditingItem] = useState<Item | null>(null);
+    const [searchQuery, setSearchQuery] = useState('');
     const [suggestions, setSuggestions] = useState<Suggestions>({
         bankNames: [], vehicleNames: [], issuingAuthorities: [], policyProviders: [], policyNames: [], schoolNames: [],
     });
@@ -659,8 +674,10 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
                         const finalItem = { ...item } as any;
 
                         // Parse root level dates
-                        if (finalItem.issueDate) finalItem.issueDate = parseDisplayDate(finalItem.issueDate);
-                        if (finalItem.expiryDate) finalItem.expiryDate = parseDisplayDate(finalItem.expiryDate);
+                        const toISO = (val: any) => (typeof val === 'string' && val.includes('-')) ? val : parseDisplayDate(val);
+
+                        if (finalItem.issueDate) finalItem.issueDate = toISO(finalItem.issueDate);
+                        if (finalItem.expiryDate) finalItem.expiryDate = toISO(finalItem.expiryDate);
 
                         if (item.id.startsWith('new_')) {
                             finalItem.id = `${category}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
@@ -668,8 +685,8 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
                         if ('documents' in finalItem && Array.isArray(finalItem.documents)) {
                             finalItem.documents = (finalItem.documents as LinkedDocument[]).map(doc => {
                                 const finalDoc = { ...doc };
-                                if (finalDoc.issueDate) finalDoc.issueDate = parseDisplayDate(finalDoc.issueDate);
-                                if (finalDoc.expiryDate) finalDoc.expiryDate = parseDisplayDate(finalDoc.expiryDate);
+                                if (finalDoc.issueDate) finalDoc.issueDate = toISO(finalDoc.issueDate);
+                                if (finalDoc.expiryDate) finalDoc.expiryDate = toISO(finalDoc.expiryDate);
 
                                 if (doc.id.startsWith('new_')) {
                                     finalDoc.id = `doc_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
@@ -806,6 +823,24 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
 
     const renderListView = () => {
         const items = localMember[activeTab] || [];
+        const filteredItems = items.filter((item: any) => {
+            if (!searchQuery.trim()) return true;
+            const query = searchQuery.toLowerCase();
+            const searchStr = [
+                item.name,
+                item.number,
+                item.bankName,
+                item.policyName,
+                item.registrationNumber,
+                item.policyNumber,
+                item.accountNumber,
+                // Also search inside linked documents
+                ...(item.documents || []).map((d: any) => d.name),
+                ...(item.documents || []).map((d: any) => d.number),
+            ].filter(Boolean).join(' ').toLowerCase();
+            return searchStr.includes(query);
+        });
+
         return (
             <div className="space-y-3">
                 {isEditMode && (
@@ -813,8 +848,12 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
                         + Add New Entry
                     </button>
                 )}
-                {items.length === 0 && <p className="text-center text-gray-500 pt-8">No documents added in this category yet.</p>}
-                {items.map((item: Item) => (
+                {filteredItems.length === 0 && (
+                    <div className="text-center py-12">
+                        <p className="text-gray-500">{searchQuery ? 'No documents match your search.' : 'No documents added in this category yet.'}</p>
+                    </div>
+                )}
+                {filteredItems.map((item: Item) => (
                     <DocumentItem
                         key={item.id}
                         item={item}
@@ -863,6 +902,20 @@ const DocumentManagerModal: React.FC<DocumentManagerModalProps> = ({ isOpen, onC
                 <div className="flex flex-col md:flex-row flex-grow overflow-hidden">
                     {/* Responsive Navigation */}
                     <nav className="w-full md:w-48 border-b md:border-b-0 md:border-r border-sky-900/50 p-2 shrink-0 md:shrink-0 overflow-hidden">
+                        <div className="mb-4 px-1 hidden md:block">
+                            <div className="relative">
+                                <input
+                                    type="text"
+                                    placeholder="Search..."
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    className="w-full bg-gray-900/50 border border-sky-800/30 rounded-md py-1.5 pl-8 pr-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-sky-500 transition-all"
+                                />
+                                <div className="absolute left-2.5 top-2 text-gray-500 pointer-events-none">
+                                    <SearchIcon />
+                                </div>
+                            </div>
+                        </div>
                         <ul className="flex flex-row md:flex-col md:space-y-1 space-x-1 md:space-x-0 overflow-x-auto whitespace-nowrap hide-scrollbar">
                             {TABS.map(tab => (
                                 <li key={tab.key} className="shrink-0">

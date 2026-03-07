@@ -147,8 +147,17 @@ const SearchModal: React.FC<{ isOpen: boolean; onClose: () => void; }> = ({ isOp
 
                     const processLinkedDocs = (items: any[], category: string, parentKey: string) => {
                         (items || []).forEach(item => {
+                            const parentName = item[parentKey] || 'Unknown';
                             (item.documents || []).forEach((doc: LinkedDocument) => {
-                                searchableItems.push({ id: `family-${member.id}-${category.toLowerCase()}-${item.id}-doc-${doc.id}`, owner: member.name, category: `${category} Document`, title: doc.name, data: { ...doc, Parent: item[parentKey] }, url: doc.url, expiryDate: doc.expiryDate });
+                                searchableItems.push({
+                                    id: `family-${member.id}-${category.toLowerCase()}-${item.id}-doc-${doc.id}`,
+                                    owner: member.name,
+                                    category: `${category} (${parentName})`,
+                                    title: doc.name,
+                                    data: { ...doc, Parent: parentName },
+                                    url: doc.url,
+                                    expiryDate: doc.expiryDate
+                                });
                             });
                         });
                     }
@@ -171,12 +180,22 @@ const SearchModal: React.FC<{ isOpen: boolean; onClose: () => void; }> = ({ isOp
     const searchResults = useMemo(() => {
         if (!query.trim()) return [];
         const lowerCaseQuery = query.toLowerCase();
-        return allData.filter(item =>
-            item.title.toLowerCase().includes(lowerCaseQuery) ||
-            item.owner.toLowerCase().includes(lowerCaseQuery) ||
-            item.category.toLowerCase().includes(lowerCaseQuery) ||
-            (item.data.company && typeof item.data.company === 'string' && item.data.company.toLowerCase().includes(lowerCaseQuery))
-        );
+        return allData.filter(item => {
+            const searchStr = [
+                item.title,
+                item.owner,
+                item.category,
+                item.data.Parent,
+                item.data.number,
+                item.data.policyNumber,
+                item.data.accountNumber,
+                item.data.company,
+                item.data.bankName,
+                item.data.name // For properties/vehicles
+            ].filter(Boolean).join(' ').toLowerCase();
+
+            return searchStr.includes(lowerCaseQuery);
+        });
     }, [query, allData]);
 
     if (!isOpen) return null;

@@ -1,9 +1,11 @@
-
 import React, { useState } from 'react';
+import { useAuth } from '../contexts/AuthContext';
+import { useProfile } from '../contexts/ProfileContext';
+import { getWhatsAppShareLink } from '../utils';
 
 interface ShareModalProps {
-  isOpen: boolean;
-  onClose: () => void;
+    isOpen: boolean;
+    onClose: () => void;
 }
 
 const CopyIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>;
@@ -13,19 +15,25 @@ const WhatsAppIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-
 
 
 const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose }) => {
+    const { user } = useAuth();
+    const { profile } = useProfile();
     const [copied, setCopied] = useState(false);
     const [recipientEmail, setRecipientEmail] = useState('');
 
     if (!isOpen) return null;
-    
+
     // Use window.location.href and the URL object for the most robust link.
     // This preserves the full path (like /index.html) which is required by the server.
     const url = new URL(window.location.href);
     url.search = ''; // Clear existing query params
-    url.hash = '#public'; // Set the public view hash
+
+    // Include the user's UID in the URL so visitors can see their specific profile.
+    // We add it to the hash to maintain compatibility with the SPA routing.
+    url.hash = `#public?uid=${user?.uid || ''}`;
     const publicUrl = url.toString();
 
-    const shareText = `Check out my professional portfolio: ${publicUrl}`;
+    const firstName = profile.name.split(' ')[0];
+    const shareText = `Check out ${firstName}'s professional portfolio: ${publicUrl}`;
 
     const handleCopy = () => {
         navigator.clipboard.writeText(publicUrl).then(() => {
@@ -33,19 +41,19 @@ const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose }) => {
             setTimeout(() => setCopied(false), 2000);
         });
     };
-    
-    const mailToLink = `mailto:${recipientEmail}?subject=My Professional Portfolio&body=${encodeURIComponent(shareText)}`;
-    const whatsappLink = `https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`;
+
+    const mailToLink = `mailto:${recipientEmail}?subject=${encodeURIComponent(firstName + "'s Professional Portfolio")}&body=${encodeURIComponent(shareText)}`;
+    const whatsappLink = getWhatsAppShareLink(shareText);
 
     return (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4" onClick={onClose}>
-            <div 
+            <div
                 className="bg-black/80 backdrop-blur-md rounded-2xl p-8 border border-sky-800/50 glow-border w-full max-w-lg"
                 onClick={e => e.stopPropagation()}
             >
                 <h2 className="text-2xl font-bold text-white mb-2">Share Your Public Portfolio</h2>
                 <p className="text-gray-400 mb-6 text-sm">A view-only link will be shared, hiding your sensitive documents and financial data.</p>
-                
+
                 <div className="flex items-center bg-gray-900/50 border border-sky-800/50 rounded-lg p-1">
                     <input type="text" readOnly value={publicUrl} className="w-full bg-transparent text-gray-300 px-3 py-2 focus:outline-none" />
                     <button onClick={handleCopy} className={`flex items-center justify-center gap-2 px-4 py-2 rounded-md text-sm font-semibold transition-all duration-200 ${copied ? 'bg-green-500/20 text-green-300' : 'bg-sky-500/20 text-sky-300 hover:bg-sky-500/30'}`}>

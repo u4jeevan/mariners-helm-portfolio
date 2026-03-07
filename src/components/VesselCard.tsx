@@ -1,5 +1,6 @@
 import React from 'react';
 import type { VesselExperience } from '../types';
+import { calculateServicePeriod } from '../utils';
 
 interface VesselCardProps {
   vessel: VesselExperience;
@@ -21,29 +22,7 @@ const DeleteIcon = () => (
 );
 
 const VesselCard: React.FC<VesselCardProps> = ({ vessel, onEdit, onDelete, isPublicView }) => {
-  const calculateServicePeriod = (start: string, end: string): string => {
-    const startDate = new Date(start);
-    const endDate = new Date(end);
-    if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) return 'N/A';
 
-    const diffTime = endDate.getTime() - startDate.getTime();
-    const totalDays = Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1;
-
-    if (totalDays <= 0) return '0 days';
-
-    const months = Math.floor(totalDays / 30.4375);
-    const days = Math.round(totalDays % 30.4375);
-
-    const resultParts: string[] = [];
-    if (months > 0) {
-      resultParts.push(`${months} mo`);
-    }
-    if (days > 0) {
-      resultParts.push(`${days} days`);
-    }
-
-    return resultParts.length > 0 ? resultParts.join(', ') : '0 days';
-  };
 
   const formatDate = (dateString: string): string => {
     if (!dateString) return 'N/A';

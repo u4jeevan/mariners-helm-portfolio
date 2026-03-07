@@ -8,6 +8,7 @@ import FamilyEditModal from './FamilyEditModal';
 import DocumentManagerModal from './DocumentManagerModal';
 import { convertGoogleDriveLink } from '../utils';
 import type { FamilyMember } from '../types';
+import Footer from './Footer';
 
 const EditIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -54,7 +55,25 @@ const FamilyMemberDetailModal = ({ member, onClose, onOpenDocs, isPublicView }: 
   return (
     <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4" onClick={onClose}>
       <div className="bg-black/80 backdrop-blur-md rounded-2xl p-6 border border-sky-800/50 glow-border w-full max-w-xs text-center" onClick={e => e.stopPropagation()}>
-        <img src={convertGoogleDriveLink(member.avatar) || member.avatar} alt={member.name} className="w-28 h-28 rounded-full object-cover bg-gray-700 border-2 border-sky-500 shadow-lg mx-auto -mt-16 mb-4" />
+        <img
+          src={convertGoogleDriveLink(member.avatar) || member.avatar}
+          alt={member.name}
+          className="w-28 h-28 rounded-full object-cover bg-gray-700 border-2 border-sky-500 shadow-lg mx-auto -mt-16 mb-4"
+          referrerPolicy="no-referrer"
+          onError={(e) => {
+            const currentSrc = e.currentTarget.src;
+            if (currentSrc.includes('googleusercontent.com')) {
+              // Try the thumbnail endpoint as fallback if lh3 failed
+              const fileIdMatch = member.avatar.match(/[-\w]{25,}/);
+              if (fileIdMatch) {
+                e.currentTarget.src = `https://drive.google.com/thumbnail?id=${fileIdMatch[0]}&sz=w1000`;
+                return;
+              }
+            }
+            // If all else fails, use a generic avatar placeholder
+            e.currentTarget.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(member.name)}&background=0284c7&color=fff&bold=true`;
+          }}
+        />
         <h3 className="text-2xl font-bold text-white">{member.name}</h3>
         <p className="text-sm text-sky-400 uppercase tracking-wider mb-4">{member.relation}</p>
         <div className="border-t border-gray-700/50 my-4"></div>
@@ -107,7 +126,23 @@ const FamilyMemberNode: React.FC<{ member: FamilyMember, onClick: () => void }> 
   const imageUrl = convertGoogleDriveLink(member.avatar) || member.avatar;
   return (
     <button onClick={onClick} className="flex flex-col items-center text-center w-28 group/node focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 focus:ring-offset-black rounded-full">
-      <img src={imageUrl} alt={member.name} className="w-20 h-20 rounded-full object-cover bg-gray-700 border-2 border-sky-500 shadow-lg group-hover/node:scale-110 group-hover/node:shadow-sky-500/30 transition-all duration-300" />
+      <img
+        src={imageUrl}
+        alt={member.name}
+        className="w-20 h-20 rounded-full object-cover bg-gray-700 border-2 border-sky-500 shadow-lg group-hover/node:scale-110 group-hover/node:shadow-sky-500/30 transition-all duration-300"
+        referrerPolicy="no-referrer"
+        onError={(e) => {
+          const currentSrc = e.currentTarget.src;
+          if (currentSrc.includes('googleusercontent.com')) {
+            const fileIdMatch = member.avatar.match(/[-\w]{25,}/);
+            if (fileIdMatch) {
+              e.currentTarget.src = `https://drive.google.com/thumbnail?id=${fileIdMatch[0]}&sz=w1000`;
+              return;
+            }
+          }
+          e.currentTarget.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(member.name)}&background=0284c7&color=fff&bold=true`;
+        }}
+      />
       <h4 className="font-bold mt-2 text-white text-sm">{member.name}</h4>
       <p className="text-xs text-sky-400 uppercase tracking-wider">{member.relation}</p>
     </button>
@@ -205,7 +240,23 @@ const Family: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => {
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10">
             <div className="flex flex-col items-center text-center">
               <button onClick={() => setSelectedMember(me)} className="group/node focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 focus:ring-offset-black rounded-full">
-                <img src={convertGoogleDriveLink(me.avatar) || me.avatar} alt={me.name} className="w-32 h-32 rounded-full object-cover bg-gray-700 border-4 border-sky-400 shadow-2xl shadow-sky-500/30 group-hover/node:scale-110 transition-transform duration-300" />
+                <img
+                  src={convertGoogleDriveLink(me.avatar) || me.avatar}
+                  alt={me.name}
+                  className="w-32 h-32 rounded-full object-cover bg-gray-700 border-4 border-sky-400 shadow-2xl shadow-sky-500/30 group-hover/node:scale-110 transition-transform duration-300"
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    const currentSrc = e.currentTarget.src;
+                    if (currentSrc.includes('googleusercontent.com')) {
+                      const fileIdMatch = me.avatar.match(/[-\w]{25,}/);
+                      if (fileIdMatch) {
+                        e.currentTarget.src = `https://drive.google.com/thumbnail?id=${fileIdMatch[0]}&sz=w1000`;
+                        return;
+                      }
+                    }
+                    e.currentTarget.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(me.name)}&background=0284c7&color=fff&bold=true`;
+                  }}
+                />
               </button>
               <h4 className="font-bold mt-3 text-white text-xl">{me.name}</h4>
               <p className="text-md text-sky-400 uppercase tracking-wider">{me.relation}</p>
@@ -265,6 +316,10 @@ const Family: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => {
           isEditMode={isEditMode}
         />
       )}
+
+      <div className="mt-auto lg:hidden">
+        <Footer />
+      </div>
     </Section>
   );
 };

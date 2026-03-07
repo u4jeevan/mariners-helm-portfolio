@@ -7,6 +7,7 @@ import ProfileEditModal from './ProfileEditModal';
 import { convertGoogleDriveLink, formatDisplayDate, parseDisplayDate, autoMaskDate } from '../utils';
 import DatePicker from './DatePicker';
 import { firestore } from '../services/firebase';
+import { BROKEN_IMAGE_PLACEHOLDER } from '../constants';
 
 
 // --- LOCAL DATE HELPER FUNCTIONS (REVISED) ---
@@ -74,6 +75,7 @@ const formatDateLocal = (date: Date): string => {
 // --- NRI MODAL COMPONENT ---
 const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPublish: (result: any) => void; }> = ({ isOpen, onClose, onPublish }) => {
     const { user } = useAuth();
+    const { targetUid } = useProfile();
     const [step, setStep] = useState<string>('loading');
     const [initialContracts, setInitialContracts] = useState<{ completed: VesselExperience[], ongoing: VesselExperience | null }>({ completed: [], ongoing: null });
     const [fyCompletedContracts, setFyCompletedContracts] = useState<VesselExperience[]>([]);
@@ -200,13 +202,13 @@ const NriCalculatorModal: React.FC<{ isOpen: boolean; onClose: () => void; onPub
         setFinancialYear(fy);
 
         const fetchData = async () => {
-            if (!user) {
+            if (!targetUid) {
                 setStep('choicePrompt');
                 return;
             }
 
             try {
-                const vesselsCollection = await firestore.collection(`users/${user.uid}/vessels`).get();
+                const vesselsCollection = await firestore.collection(`users/${targetUid}/vessels`).get();
                 const allVessels = vesselsCollection.docs.map(doc => ({ id: doc.id, ...doc.data() } as VesselExperience));
 
                 const todayLocal = getTodayLocal();
@@ -648,8 +650,8 @@ const ContactDialog = ({ open, onClose, contact }: { open: boolean, onClose: () 
     );
 };
 
-const Hero: React.FC = () => {
-    const { profile, loading, setIsEditModalOpen, saveProfile } = useProfile();
+const Hero: React.FC<{ isPublicView?: boolean }> = ({ isPublicView }) => {
+    const { profile, loading, setIsEditModalOpen, saveProfile, targetUid } = useProfile();
     const { user } = useAuth();
     const { isEditMode } = useEditMode();
     const [currentRoleIndex, setCurrentRoleIndex] = useState(0);
@@ -752,7 +754,7 @@ const Hero: React.FC = () => {
     }
 
     return (
-        <section id="home" className="container mx-auto px-4 pt-32 pb-10">
+        <section id="home" className="h-full w-full flex-shrink-0 container mx-auto px-4 pt-20 pb-10 flex flex-col justify-center overflow-y-auto md:overflow-visible">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
                 {/* Left column */}
                 <div className="text-left">
@@ -761,7 +763,7 @@ const Hero: React.FC = () => {
             @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
           `}</style>
 
-                    {nriStatusResult ? (
+                    {!isPublicView && nriStatusResult ? (
                         isNriTrackerExpanded ? (
                             <NriStatusDisplay
                                 result={nriStatusResult}
@@ -799,7 +801,7 @@ const Hero: React.FC = () => {
                         >
                             Contact Me
                         </button>
-                        {!nriStatusResult && (
+                        {!isPublicView && !nriStatusResult && (
                             <button
                                 onClick={() => setIsNriModalOpen(true)}
                                 className="flex items-center bg-gray-800/80 text-gray-300 font-semibold px-6 py-3 rounded-lg hover:bg-sky-500/20 hover:text-sky-300 transition-colors duration-300"
@@ -840,7 +842,7 @@ const Hero: React.FC = () => {
                             </button>
                         </>
                     )}
-                    <div className="rounded-2xl overflow-hidden shadow-2xl shadow-sky-900/20 relative w-full h-full">
+                    <div className="rounded-2xl overflow-hidden shadow-2xl shadow-sky-900/20 relative w-full h-full bg-gray-900/40">
                         {roles.map((role, index) => (
                             <div
                                 key={role.title + index}
@@ -850,7 +852,12 @@ const Hero: React.FC = () => {
                                 <img
                                     src={convertGoogleDriveLink(role.image)}
                                     alt={`${role.title} - ${profile.name}`}
-                                    className="w-full h-full object-cover"
+                                    className="w-full h-full object-contain"
+                                    onError={(e) => {
+                                        if (e.currentTarget.src !== BROKEN_IMAGE_PLACEHOLDER) {
+                                            e.currentTarget.src = BROKEN_IMAGE_PLACEHOLDER;
+                                        }
+                                    }}
                                 />
                                 <div className="absolute inset-0 bg-black/20"></div>
                             </div>

@@ -47,12 +47,17 @@ export const convertGoogleDriveLink = (url: string): string => {
 
   // If a file ID was successfully extracted, construct the new, reliable URL.
   if (fileId) {
-    // Using lh3.googleusercontent.com is often more reliable for direct image embedding
-    // as it bypasses some of the interstitial pages or virus scan warnings.
-    return `https://lh3.googleusercontent.com/d/${fileId}`;
+    // Using drive.google.com/thumbnail is extremely robust and avoids "too large to scan" interstitials.
+    // sz=w1000 provides a high-quality thumbnail suitable for avatars.
+    return `https://drive.google.com/thumbnail?id=${fileId}&sz=w1000`;
   }
 
-  // If no valid Google Drive file ID can be extracted, return an empty string.
+  // If no valid Google Drive file ID can be extracted, return the original URL if it's a valid link or data URI.
+  // This ensures that non-Google Drive links (Unsplash, Imgur, Base64) still work.
+  if (url.startsWith('http') || url.startsWith('data:')) {
+    return url;
+  }
+
   return '';
 };
 
@@ -138,4 +143,51 @@ export const getDaysInMonth = (year: number, month: number): number => {
  */
 export const getFirstDayOfMonth = (year: number, month: number): number => {
   return new Date(year, month, 1).getDay();
+};
+
+/**
+ * Calculates the service period duration string (e.g., "4 mo, 10 days") between two dates.
+ */
+export const calculateServicePeriod = (start: string, end: string): string => {
+  const startDate = new Date(start);
+  const endDate = new Date(end);
+  if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) return 'N/A';
+
+  const diffTime = endDate.getTime() - startDate.getTime();
+  const totalDays = Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1;
+
+  if (totalDays <= 0) return '0 days';
+
+  const months = Math.floor(totalDays / 30.4375);
+  const days = Math.round(totalDays % 30.4375);
+
+  const resultParts: string[] = [];
+  if (months > 0) {
+    resultParts.push(`${months} mo`);
+  }
+  if (days > 0) {
+    resultParts.push(`${days} days`);
+  }
+
+  return resultParts.length > 0 ? resultParts.join(', ') : '0 days';
+};
+
+/**
+ * Generates a robust WhatsApp share link.
+ * On mobile devices, it uses the 'whatsapp://' protocol to open the app directly.
+ * On desktop, it defaults to 'https://web.whatsapp.com/send'.
+ */
+export const getWhatsAppShareLink = (text: string): string => {
+  const encodedText = encodeURIComponent(text);
+
+  // Basic mobile detection
+  const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+    navigator.userAgent
+  );
+
+  if (isMobile) {
+    return `whatsapp://send?text=${encodedText}`;
+  }
+
+  return `https://web.whatsapp.com/send?text=${encodedText}`;
 };
