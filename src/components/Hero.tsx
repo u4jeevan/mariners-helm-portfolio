@@ -754,7 +754,7 @@ const Hero: React.FC<{ isPublicView?: boolean }> = ({ isPublicView }) => {
     }
 
     return (
-        <section id="home" className="h-full w-full flex-shrink-0 container mx-auto px-4 pt-20 pb-10 flex flex-col justify-center overflow-y-auto md:overflow-visible">
+        <section id="home" className="min-h-[calc(100vh-4rem)] w-full container mx-auto px-4 pt-24 pb-12 flex flex-col justify-center scroll-mt-16">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
                 {/* Left column */}
                 <div className="text-left">

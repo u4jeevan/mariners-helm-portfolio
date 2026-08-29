@@ -8,7 +8,6 @@ import FamilyEditModal from './FamilyEditModal';
 import DocumentManagerModal from './DocumentManagerModal';
 import { convertGoogleDriveLink } from '../utils';
 import type { FamilyMember } from '../types';
-import Footer from './Footer';
 
 const EditIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -316,10 +315,6 @@ const Family: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => {
           isEditMode={isEditMode}
         />
       )}
-
-      <div className="mt-auto lg:hidden">
-        <Footer />
-      </div>
     </Section>
   );
 };

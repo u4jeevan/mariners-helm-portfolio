@@ -64,7 +64,7 @@ const VesselCard: React.FC<VesselCardProps> = ({ vessel, onEdit, onDelete, isPub
         {vessel.company && <p className="text-sm text-gray-400 mb-2">{vessel.company}</p>}
         <p className="text-sky-400 font-semibold mb-4">{vessel.rank}</p>
 
-        <div className="border-t border-gray-700/50 pt-4 mt-auto space-y-3 text-sm">
+        <div className="border-t border-gray-700/50 pt-4 space-y-3 text-sm">
           <div className="flex justify-between items-start">
             <span className="text-gray-400 shrink-0 mr-4">Sea Service:</span>
             <span className="font-medium text-white text-right">{formatDate(vessel.serviceStart)} to {formatDate(vessel.serviceEnd)}</span>

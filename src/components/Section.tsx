@@ -12,9 +12,9 @@ const Section: React.FC<SectionProps> = ({ id, tag, title, description, children
   return (
     <section
       id={id}
-      className="h-full w-full flex-shrink-0 flex flex-col py-12 md:py-24 overflow-y-auto md:overflow-visible"
+      className="w-full flex flex-col py-12 md:py-20 scroll-mt-16"
     >
-      <div className="container mx-auto px-6 text-center flex-grow flex flex-col justify-center">
+      <div className="container mx-auto px-4 sm:px-6 text-center flex-grow flex flex-col justify-center">
         <div className="inline-block mx-auto mb-4 flex-shrink-0">
           <span className="bg-sky-500/10 text-sky-400 text-sm font-semibold px-4 py-1.5 rounded-full">
             {tag}

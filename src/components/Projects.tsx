@@ -761,7 +761,6 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
                                 <th scope="col" className="px-3 md:px-6 py-3 text-left text-xs font-medium text-sky-300 uppercase tracking-wider">Dates</th>
                                 <th scope="col" className="px-3 md:px-6 py-3 text-left text-xs font-medium text-sky-300 uppercase tracking-wider">Status</th>
                                 <th scope="col" className="px-3 md:px-6 py-3 text-left text-xs font-medium text-sky-300 uppercase tracking-wider">Time Left</th>
-                                {!isPublicView && <th scope="col" className="px-3 md:px-6 py-3 text-left text-xs font-medium text-sky-300 uppercase tracking-wider">Reminder</th>}
                                 {user && isEditMode && !isPublicView && <th scope="col" className="px-3 md:px-6 py-3 text-right text-xs font-medium text-sky-300 uppercase tracking-wider">Actions</th>}
                             </tr>
                         </thead>
@@ -845,51 +844,6 @@ const Certificates: React.FC<{ isPublicView: boolean }> = ({ isPublicView }) => 
                                                 <span className="text-gray-500">-</span>
                                             )}
                                         </td>
-                                        {!isPublicView && (
-                                            <td className="px-3 md:px-6 py-4 whitespace-nowrap text-xs md:text-sm">
-                                                {(() => {
-                                                    if (!cert.wantsReminder || !cert.expiryDate) return <span className="text-gray-500">-</span>;
-
-                                                    const reminderText = cert.reminderMonths ? `(${cert.reminderMonths} mo. prior)` : '';
-                                                    let reminderDate = cert.expiryDate;
-                                                    if (cert.reminderMonths && cert.reminderMonths > 0) {
-                                                        try {
-                                                            const expiry = new Date(cert.expiryDate + 'T00:00:00Z');
-                                                            expiry.setMonth(expiry.getMonth() - cert.reminderMonths);
-                                                            reminderDate = expiry.toISOString().split('T')[0];
-                                                        } catch (e) { /* fallback to expiry date */ }
-                                                    }
-
-                                                    return (
-                                                        <div className="flex items-center gap-2">
-                                                            <input
-                                                                type="checkbox"
-                                                                id={`reminder-set-${cert.id}`}
-                                                                checked={cert.reminderSet || false}
-                                                                onChange={() => handleToggleReminderSet(cert.id)}
-                                                                className="h-4 w-4 rounded border-gray-600 bg-gray-700 text-sky-500 focus:ring-sky-600 cursor-pointer"
-                                                                disabled={!user}
-                                                                aria-label="Mark reminder as set"
-                                                            />
-                                                            {cert.reminderSet ? (
-                                                                <span className="inline-flex items-center text-[10px] md:text-xs px-2 md:px-2.5 py-1.5 bg-green-500/10 text-green-300 rounded-full cursor-default">
-                                                                    <CalendarIcon /> <span className="hidden md:inline">Added Reminder</span> {reminderText}
-                                                                </span>
-                                                            ) : (
-                                                                <a
-                                                                    href={generateGoogleCalendarLink(`Certificate Renewal: ${cert.name}`, reminderDate, `Renew certificate: ${cert.name} (No: ${cert.number})`)}
-                                                                    target="_blank"
-                                                                    rel="noopener noreferrer"
-                                                                    className="inline-flex items-center text-[10px] md:text-xs px-2 md:px-2.5 py-1.5 bg-yellow-500/10 text-yellow-300 rounded-full hover:bg-yellow-500/20 transition-colors"
-                                                                >
-                                                                    <CalendarIcon /> <span className="hidden md:inline">Add to Calendar</span><span className="md:hidden">Add</span>
-                                                                </a>
-                                                            )}
-                                                        </div>
-                                                    );
-                                                })()}
-                                            </td>
-                                        )}
                                         {user && isEditMode && !isPublicView && (
                                             <td className="px-3 md:px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                                 <div className="flex items-center justify-end gap-1 md:gap-2">

@@ -7,6 +7,7 @@ import { useEditMode } from '../contexts/EditModeContext';
 import { auth } from '../services/firebase';
 import { offlineService } from '../services/offlineService';
 import LoginModal from './LoginModal';
+import MarinerCvModal from './MarinerCvModal';
 import { convertGoogleDriveLink } from '../utils';
 
 const HomeIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>;
@@ -23,6 +24,7 @@ const CloseIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w
 const KeyIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.629 5.655l-2.91 2.91a2.121 2.121 0 01-3 0l-1.121-1.121a2.121 2.121 0 010-3L9.345 11.69a6 6 0 015.655-7.63m-3.978 4.028a1.5 1.5 0 10-2.122-2.121 1.5 1.5 0 002.122 2.121z" /></svg>;
 const CloudIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" /></svg>;
 const DownloadIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>;
+const DocumentCvIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>;
 
 
 
@@ -123,6 +125,7 @@ const Header: React.FC<{
   const [activeSection, setActiveSection] = useState('home');
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false);
+  const [isCvModalOpen, setIsCvModalOpen] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isNavMenuOpen, setIsNavMenuOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -142,58 +145,18 @@ const Header: React.FC<{
 
     const id = href.substring(1);
     const index = sections.indexOf(id);
-
-    if (window.innerWidth < 1024) {
-      if (index !== -1) onSectionChange(index);
-    } else {
-      const element = document.getElementById(id);
-      if (element) {
-        setTimeout(() => {
-          const headerEl = document.querySelector('header');
-          const tickerEl = document.querySelector<HTMLElement>('[role="marquee"]');
-          const headerHeight = headerEl ? headerEl.offsetHeight : 60;
-          const tickerHeight = (!isPublicView && tickerEl) ? tickerEl.offsetHeight : 0;
-          const totalOffset = headerHeight + tickerHeight + 10;
-
-          const elementPosition = element.getBoundingClientRect().top + window.scrollY;
-          const offsetPosition = elementPosition - totalOffset;
-          window.scrollTo({ top: offsetPosition, behavior: 'smooth' });
-        }, 50);
-      }
+    if (index !== -1) {
+      onSectionChange(index);
     }
   };
 
   useEffect(() => {
-    const mainEl = document.querySelector('main');
     const handleScroll = () => {
-      const scrollY = mainEl ? mainEl.scrollTop : window.scrollY;
-      setIsScrolled(scrollY > 20);
-      const sections = ['home', 'experience', 'certificates', 'education', 'family'];
-      const scrollPosition = scrollY + 100;
-
-      for (const id of sections) {
-        const element = document.getElementById(id);
-        if (element) {
-          const offsetTop = element.offsetTop;
-          const offsetHeight = element.offsetHeight;
-          if (scrollPosition >= offsetTop && scrollPosition < offsetTop + offsetHeight) {
-            setActiveSection(id);
-            break;
-          }
-        }
-      }
+      setIsScrolled(window.scrollY > 20);
     };
 
-    if (window.innerWidth < 1024 && mainEl) {
-      mainEl.addEventListener('scroll', handleScroll);
-    } else {
-      window.addEventListener('scroll', handleScroll);
-    }
-
-    return () => {
-      if (mainEl) mainEl.removeEventListener('scroll', handleScroll);
-      window.removeEventListener('scroll', handleScroll);
-    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
   useEffect(() => {
@@ -366,6 +329,9 @@ const Header: React.FC<{
                         )}
                         {!isPublicView && (
                           <>
+                            <button onClick={() => { setIsCvModalOpen(true); setIsDropdownOpen(false); }} className="w-full flex items-center px-3 py-2 text-sm text-gray-300 hover:bg-sky-500/10 hover:text-sky-300 transition-colors text-left">
+                              <DocumentCvIcon /> Generate CV (PDF)
+                            </button>
                             <button onClick={handleSyncOffline} disabled={isSyncing} className="w-full flex items-center px-3 py-2 text-sm text-gray-300 hover:bg-gray-700 transition-colors text-left disabled:opacity-50">
                               <CloudIcon /> {isSyncing ? 'Syncing...' : 'Sync for Offline'}
                             </button>
@@ -417,6 +383,7 @@ const Header: React.FC<{
       </header>
       <LoginModal isOpen={isLoginModalOpen} onClose={() => setIsLoginModalOpen(false)} />
       <ChangePasswordModal isOpen={isChangePasswordModalOpen} onClose={() => setIsChangePasswordModalOpen(false)} />
+      <MarinerCvModal isOpen={isCvModalOpen} onClose={() => setIsCvModalOpen(false)} />
     </>
   );
 };

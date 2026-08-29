@@ -27,13 +27,15 @@ import 'firebase/compat/auth';
 import 'firebase/compat/firestore';
 import 'firebase/compat/storage';
 
-// IMPORTANT: Replace these placeholder values with your actual Firebase project configuration.
+// IMPORTANT: Firebase project configuration with environment variables and defaults.
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyCx-qKdSQ7keyJn6LCFaoVcuWtcppGIrTc",
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "jeevan-s-portfolio-ef0be.firebaseapp.com",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "jeevan-s-portfolio-ef0be",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "jeevan-s-portfolio-ef0be.firebasestorage.app",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "657349737077",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:657349737077:web:db23d1e207456bfbb4163c",
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || "G-PTYV3PWGL8"
 };
 
 // Initialize Firebase
