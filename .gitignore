@@ -10,9 +10,12 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
-*.local
+# Local env and cache
+.env
+.env.*
+!.env.example
+.firebase/
 
-# Editor directories and files
 .vscode/*
 !.vscode/extensions.json
 .idea

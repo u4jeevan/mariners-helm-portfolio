@@ -1,10 +1,13 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { auth, googleProvider } from '../services/firebase';
+import { extractDgsProfileData } from '../services/geminiService';
 
 interface LoginModalProps {
     isOpen: boolean;
     onClose: () => void;
+    onOpenDgsImport?: () => void;
+    initialView?: 'login' | 'signup' | 'reset';
 }
 
 const GoogleIcon = () => (
@@ -13,23 +16,33 @@ const GoogleIcon = () => (
     </svg>
 );
 
-const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
-    const [view, setView] = useState<'login' | 'signup' | 'reset'>('login');
+const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onOpenDgsImport, initialView = 'login' }) => {
+    const [view, setView] = useState<'login' | 'signup' | 'reset'>(initialView);
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [name, setName] = useState('');
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
     const [loading, setLoading] = useState(false);
+    const [pdfLoading, setPdfLoading] = useState(false);
+    const [dgsImportReady, setDgsImportReady] = useState<{ certCount: number; vesselCount: number; name?: string } | null>(null);
+
+    useEffect(() => {
+        if (isOpen && initialView) {
+            setView(initialView);
+        }
+    }, [isOpen, initialView]);
 
     const resetStateAndClose = () => {
-        setView('login');
+        setView(initialView || 'login');
         setEmail('');
         setPassword('');
         setName('');
         setError('');
         setSuccess('');
         setLoading(false);
+        setPdfLoading(false);
+        setDgsImportReady(null);
         onClose();
     };
     
@@ -37,15 +50,57 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
         setView(newView);
         setError('');
         setSuccess('');
-        setPassword(''); // Clear password on view switch
+        setPassword('');
+    };
+
+    const handleDgsFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (!file.type.includes('pdf')) {
+            setError('Please select a valid PDF file.');
+            return;
+        }
+        setError('');
+        setPdfLoading(true);
+        try {
+            const reader = new FileReader();
+            const base64 = await new Promise<string>((resolve, reject) => {
+                reader.onload = () => resolve(reader.result as string);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+            const extracted = await extractDgsProfileData(base64);
+            sessionStorage.setItem('pending_dgs_data', JSON.stringify(extracted));
+            if (extracted.profile?.name) {
+                setName(extracted.profile.name);
+            }
+            if (extracted.profile?.email && !email) {
+                setEmail(extracted.profile.email);
+            }
+            setDgsImportReady({
+                certCount: extracted.certificates?.length || 0,
+                vesselCount: extracted.seaService?.length || 0,
+                name: extracted.profile?.name,
+            });
+        } catch (err: any) {
+            console.error('Error reading DGS PDF:', err);
+            setError(err.message || 'Failed to read DG Shipping PDF.');
+        } finally {
+            setPdfLoading(false);
+            e.target.value = '';
+        }
     };
 
     const handleGoogleLogin = async () => {
         setLoading(true);
         setError('');
         try {
-            await auth.signInWithPopup(googleProvider);
+            const result = await auth.signInWithPopup(googleProvider);
+            const isNewUser = (result.additionalUserInfo as any)?.isNewUser;
             resetStateAndClose();
+            if ((isNewUser || view === 'signup') && onOpenDgsImport) {
+                setTimeout(() => onOpenDgsImport(), 350);
+            }
         } catch (err: any) {
             setError(err.message);
         } finally {
@@ -69,11 +124,17 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                 if (userCredential.user) {
                   await userCredential.user.updateProfile({ displayName: name });
                 }
+                resetStateAndClose();
+                if (onOpenDgsImport) {
+                    setTimeout(() => onOpenDgsImport(), 350);
+                }
+                return;
             } else {
                 await auth.signInWithEmailAndPassword(email, password);
             }
             resetStateAndClose();
         } catch (err: any) {
+
             switch(err.code) {
                 case 'auth/invalid-credential':
                 case 'auth/user-not-found':
@@ -155,9 +216,58 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                 ) : (
                     <>
                         <h2 className="text-2xl font-bold text-white mb-2 text-center">{view === 'signup' ? 'Create Account' : 'Welcome Back'}</h2>
-                        <p className="text-gray-400 mb-6 text-center text-sm">{view === 'signup' ? 'Join to manage your portfolio.' : 'Log in to continue.'}</p>
-                        
+                        <p className="text-gray-400 mb-4 text-center text-sm">{view === 'signup' ? 'Join to manage your maritime portfolio.' : 'Log in to continue.'}</p>
+
+                        {view === 'signup' && (
+                            <div className="bg-gradient-to-r from-sky-950/70 to-blue-900/40 border border-sky-500/40 rounded-xl p-3.5 mb-4 text-xs text-sky-200">
+                                <div className="flex items-start gap-2.5">
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-sky-400 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                                    </svg>
+                                    <div className="flex-1">
+                                        <div className="flex items-center justify-between">
+                                            <p className="font-semibold text-white">Have a DG Shipping Profile PDF?</p>
+                                            <span className="text-[10px] bg-sky-500/20 text-sky-300 px-2 py-0.5 rounded-full font-medium">Auto Setup</span>
+                                        </div>
+                                        <p className="text-gray-300 text-[11px] mt-0.5 leading-snug">
+                                            Upload your PDF here to auto-fill your name &amp; details, or sign up and import all your sea service and certificates immediately!
+                                        </p>
+
+                                        <div className="mt-2.5">
+                                            {pdfLoading ? (
+                                                <div className="flex items-center gap-2 text-sky-300 bg-sky-500/20 border border-sky-400/30 px-3 py-1.5 rounded-lg w-fit">
+                                                    <span className="w-3.5 h-3.5 border-2 border-sky-300 border-t-transparent rounded-full animate-spin"></span>
+                                                    <span className="text-[11px] font-medium">Extracting DG profile data...</span>
+                                                </div>
+                                            ) : dgsImportReady ? (
+                                                <div className="flex items-center gap-2 text-emerald-300 bg-emerald-500/15 border border-emerald-500/40 px-3 py-1.5 rounded-lg text-[11px] font-medium">
+                                                    <span className="text-emerald-400 font-bold">✓</span>
+                                                    <span>
+                                                        Ready: {dgsImportReady.certCount} certs &amp; {dgsImportReady.vesselCount} sea service entries!
+                                                    </span>
+                                                </div>
+                                            ) : (
+                                                <label className="inline-flex items-center gap-2 px-3 py-1.5 bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 rounded-lg cursor-pointer text-[11px] font-medium transition-colors">
+                                                    <input
+                                                        type="file"
+                                                        accept="application/pdf"
+                                                        className="hidden"
+                                                        onChange={handleDgsFileSelect}
+                                                    />
+                                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                                                    </svg>
+                                                    <span>Upload DG Profile (PDF)</span>
+                                                </label>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
                         <form onSubmit={handleEmailAuth} className="space-y-4">
+
                             {view === 'signup' && (
                                 <input
                                     type="text"
@@ -195,8 +305,8 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
 
                             {error && <p className="text-red-400 text-xs text-center bg-red-500/10 p-2 rounded-md">{error}</p>}
                             
-                            <button type="submit" disabled={loading} className="w-full bg-sky-500 text-white font-semibold px-6 py-2.5 rounded-lg hover:bg-sky-600 transition-all duration-300 shadow-lg shadow-sky-500/30 disabled:opacity-50 disabled:cursor-not-allowed">
-                                {loading ? 'Processing...' : (view === 'signup' ? 'Sign Up' : 'Login')}
+                            <button type="submit" disabled={loading || pdfLoading} className="w-full bg-sky-500 text-white font-semibold px-6 py-2.5 rounded-lg hover:bg-sky-600 transition-all duration-300 shadow-lg shadow-sky-500/30 disabled:opacity-50 disabled:cursor-not-allowed">
+                                {loading ? 'Processing...' : (view === 'signup' ? (dgsImportReady ? 'Sign Up & Import Profile' : 'Sign Up') : 'Login')}
                             </button>
                         </form>
 

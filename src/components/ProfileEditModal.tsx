@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import type { UserProfile, Role, ContactInfo } from '../types';
 import { useProfile } from '../contexts/ProfileContext';
@@ -16,6 +15,7 @@ const ProfileEditModal: React.FC = () => {
     const { profile, saveProfile, isEditModalOpen, setIsEditModalOpen } = useProfile();
     const [formData, setFormData] = useState<UserProfile>(profile);
     const [isSaving, setIsSaving] = useState(false);
+
 
     useEffect(() => {
         if (isEditModalOpen) {
@@ -76,7 +76,9 @@ const ProfileEditModal: React.FC = () => {
                 onClick={e => e.stopPropagation()}
             >
                 <h2 className="text-2xl font-bold text-white mb-6">Edit Profile</h2>
+
                 <form onSubmit={handleSubmit} className="space-y-6">
+
                     {/* General Info */}
                     <div className="space-y-4">
                         <div>
@@ -165,5 +167,6 @@ const ProfileEditModal: React.FC = () => {
         </div>
     );
 };
+
 
 export default ProfileEditModal;

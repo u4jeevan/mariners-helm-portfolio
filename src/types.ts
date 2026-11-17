@@ -1,5 +1,46 @@
 import React from 'react';
 
+// --- DGS PDF Import Types ---
+
+export interface DgsExtractedProfile {
+  name?: string;
+  dateOfBirth?: string;   // "YYYY-MM-DD"
+  phone?: string;
+  email?: string;
+  address?: string;
+  cdcNumber?: string;
+  passportNumber?: string;
+  indosNumber?: string;
+  rank?: string;
+}
+
+export interface DgsExtractedCertificate {
+  name: string;
+  shortName?: string;
+  institute?: string;
+  number?: string;
+  issueDate?: string;   // "YYYY-MM-DD"
+  expiryDate?: string;  // "YYYY-MM-DD" or empty
+}
+
+export interface DgsExtractedVessel {
+  name: string;
+  imo?: string;
+  flag?: string;
+  rank?: string;
+  grtNrt?: string;
+  serviceStart?: string; // "YYYY-MM-DD"
+  serviceEnd?: string;   // "YYYY-MM-DD"
+  company?: string;
+  mainEngine?: string;
+}
+
+export interface DgsExtractedData {
+  profile: DgsExtractedProfile;
+  certificates: DgsExtractedCertificate[];
+  seaService: DgsExtractedVessel[];
+}
+
 export interface EducationItem {
   id: string;
   year: string;

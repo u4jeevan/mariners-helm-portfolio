@@ -8,9 +8,12 @@ import { auth } from '../services/firebase';
 import { offlineService } from '../services/offlineService';
 import LoginModal from './LoginModal';
 import MarinerCvModal from './MarinerCvModal';
+import DgsImportModal from './DgsImportModal';
 import { convertGoogleDriveLink } from '../utils';
 
+const DgsUploadIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>;
 const HomeIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>;
+
 const ExperienceIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>;
 const CertificatesIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>;
 const EducationIcon = () => <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M12 14l9-5-9-5-9 5 9 5z" /><path d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 14l9-5-9-5-9 5 9 5zm0 0v6" /></svg>;
@@ -124,9 +127,12 @@ const Header: React.FC<{
   const [isScrolled, setIsScrolled] = useState(false);
   const [activeSection, setActiveSection] = useState('home');
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [loginModalInitialView, setLoginModalInitialView] = useState<'login' | 'signup'>('login');
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false);
   const [isCvModalOpen, setIsCvModalOpen] = useState(false);
+  const [isDgsImportModalOpen, setIsDgsImportModalOpen] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+
   const [isNavMenuOpen, setIsNavMenuOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -181,7 +187,8 @@ const Header: React.FC<{
     };
   }, [dropdownRef]);
 
-  const handleOpenLoginModal = () => {
+  const handleOpenLoginModal = (view: 'login' | 'signup' = 'login') => {
+    setLoginModalInitialView(view);
     setIsLoginModalOpen(true);
     setIsDropdownOpen(false);
   };
@@ -329,6 +336,9 @@ const Header: React.FC<{
                         )}
                         {!isPublicView && (
                           <>
+                            <button onClick={() => { setIsDgsImportModalOpen(true); setIsDropdownOpen(false); }} className="w-full flex items-center px-3 py-2 text-sm text-gray-300 hover:bg-sky-500/10 hover:text-sky-300 transition-colors text-left font-medium">
+                              <DgsUploadIcon /> Import DG Profile (PDF)
+                            </button>
                             <button onClick={() => { setIsCvModalOpen(true); setIsDropdownOpen(false); }} className="w-full flex items-center px-3 py-2 text-sm text-gray-300 hover:bg-sky-500/10 hover:text-sky-300 transition-colors text-left">
                               <DocumentCvIcon /> Generate CV (PDF)
                             </button>
@@ -348,9 +358,14 @@ const Header: React.FC<{
                         </button>
                       </>
                     ) : (
-                      <button onClick={handleOpenLoginModal} className="w-full flex items-center px-3 py-2 text-sm text-gray-300 hover:bg-gray-700 transition-colors text-left">
-                        <LoginIcon /> Login / Sign Up
-                      </button>
+                      <>
+                        <button onClick={() => handleOpenLoginModal('login')} className="w-full flex items-center px-3 py-2 text-sm text-gray-300 hover:bg-gray-700 transition-colors text-left">
+                          <LoginIcon /> Login / Sign Up
+                        </button>
+                        <button onClick={() => handleOpenLoginModal('signup')} className="w-full flex items-center px-3 py-2 text-sm text-sky-400 hover:bg-sky-500/10 transition-colors text-left font-medium">
+                          <DgsUploadIcon /> Register with DG Profile (PDF)
+                        </button>
+                      </>
                     )}
                   </div>
                 )}
@@ -381,11 +396,18 @@ const Header: React.FC<{
           </div>
         )}
       </header>
-      <LoginModal isOpen={isLoginModalOpen} onClose={() => setIsLoginModalOpen(false)} />
+      <LoginModal 
+        isOpen={isLoginModalOpen} 
+        onClose={() => setIsLoginModalOpen(false)} 
+        onOpenDgsImport={() => setIsDgsImportModalOpen(true)}
+        initialView={loginModalInitialView}
+      />
       <ChangePasswordModal isOpen={isChangePasswordModalOpen} onClose={() => setIsChangePasswordModalOpen(false)} />
       <MarinerCvModal isOpen={isCvModalOpen} onClose={() => setIsCvModalOpen(false)} />
+      <DgsImportModal isOpen={isDgsImportModalOpen} onClose={() => setIsDgsImportModalOpen(false)} />
     </>
   );
 };
+
 
 export default Header;

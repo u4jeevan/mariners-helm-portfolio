@@ -203,45 +203,83 @@ const MarinerCvModal: React.FC<MarinerCvModalProps> = ({ isOpen, onClose }) => {
         setCertificates(loadedCerts);
 
         // Initial defaults derived from profile
-        const primaryRole = profile.roles?.[0]?.title || 'Marine Engineer';
-        const latestRank = loadedVessels[0]?.rank || primaryRole;
+        const primaryRole = profile.roles?.[0]?.title || '';
+        const latestRank = loadedVessels[0]?.rank || primaryRole || 'Mariner';
 
         const initialAvatar = me?.avatar
           ? convertGoogleDriveLink(me.avatar)
-          : user?.photoURL || 'https://i.pravatar.cc/150?u=jeevan';
+          : user?.photoURL || '';
 
-        const passportDoc = me?.officialDocuments?.find(d => d.name.toLowerCase().includes('passport'));
-        const cdcDoc = me?.officialDocuments?.find(d => d.name.toLowerCase().includes('cdc'));
-        const cocDoc = me?.officialDocuments?.find(d => d.name.toLowerCase().includes('coc') || d.name.toLowerCase().includes('competency'));
+        // Find official docs in 'Me' family member
+        const passportDoc = me?.officialDocuments?.find(d => d.name?.toLowerCase().includes('passport'));
+        const cdcDoc = me?.officialDocuments?.find(d => d.name?.toLowerCase().includes('cdc') || d.name?.toLowerCase().includes('continuous discharge'));
+        const cocDoc = me?.officialDocuments?.find(d => d.name?.toLowerCase().includes('coc') || d.name?.toLowerCase().includes('competency'));
 
-        let initName = profile.name || 'Jeevan Vallanattu Damien';
+        // If CoC not found in officialDocuments, search certificates collection
+        const cocCert = loadedCerts.find(c => {
+          const n = (c.name || '').toLowerCase();
+          const s = (c.shortName || '').toLowerCase();
+          return (
+            n.includes('competency') ||
+            n.includes('coc') ||
+            s.includes('coc') ||
+            n.includes('class 1') ||
+            n.includes('class 2') ||
+            n.includes('class 3') ||
+            n.includes('class 4') ||
+            n.includes('master') ||
+            n.includes('chief engineer') ||
+            n.includes('mate') ||
+            n.includes('officer in charge') ||
+            n.includes('second engineer') ||
+            n.includes('watchkeeping')
+          );
+        });
+
+        let initName = profile.name || user?.displayName || 'Mariner';
         let initRank = latestRank;
         let initPhoto = initialAvatar;
-        let initDob = me?.dateOfBirth || '1987-06-03';
-        let initPassport = passportDoc?.number ? `${passportDoc.number}(With valid US Visa)` : 'Z5172357(With valid US Visa)';
-        let initCdc = cdcDoc?.number || 'MUM 180188';
-        let initCoc = cocDoc?.number || '95X-14524';
-        let initEmail = profile.contact?.email || 'u4jeevan@gmail.com';
-        let initPhone = profile.contact?.phone || '+919995905647';
-        let initAddress = profile.contact?.address?.replace(/\n/g, ', ') || '4A, Skypark Residency North Janatha Road, Palarivattom P.O, 682025 Kochi, Kerala, India';
+        let initDob = me?.dateOfBirth || '';
+        let initPassport = passportDoc?.number || '';
+        let initCdc = cdcDoc?.number || '';
+        let initCoc = cocDoc?.number || cocCert?.number || (cocCert?.name ? cocCert.name : '');
+        let initEmail = profile.contact?.email || user?.email || '';
+        let initPhone = profile.contact?.phone || '';
+        let initAddress = profile.contact?.address?.replace(/\n/g, ', ') || '';
         let initSelectedCerts = new Set(loadedCerts.map(c => c.id));
+
+        // Legacy mock placeholder check so obsolete mock data doesn't override real user data
+        const isMockPlaceholder = (val?: string) => {
+          if (!val) return false;
+          return [
+            'Z5172357(With valid US Visa)',
+            'Z5172357',
+            'MUM 180188',
+            '95X-14524',
+            '1987-06-03',
+            'Jeevan Vallanattu Damien',
+            'u4jeevan@gmail.com',
+            '+919995905647',
+            '4A, Skypark Residency North Janatha Road, Palarivattom P.O, 682025 Kochi, Kerala, India'
+          ].includes(val.trim());
+        };
 
         // Check if user has saved persistent customizations in localStorage
         const savedCustomsRaw = localStorage.getItem(storageKey);
         if (savedCustomsRaw) {
           try {
             const saved = JSON.parse(savedCustomsRaw);
-            if (saved.nameCustom) initName = saved.nameCustom;
+            if (saved.nameCustom && !isMockPlaceholder(saved.nameCustom)) initName = saved.nameCustom;
             if (saved.currentRank) initRank = saved.currentRank;
             if (saved.photoCustom) initPhoto = saved.photoCustom;
-            if (saved.dobCustom) initDob = saved.dobCustom;
-            if (saved.passportCustom) initPassport = saved.passportCustom;
-            if (saved.cdcCustom) initCdc = saved.cdcCustom;
-            if (saved.cocCustom) initCoc = saved.cocCustom;
-            if (saved.emailCustom) initEmail = saved.emailCustom;
-            if (saved.phoneCustom) initPhone = saved.phoneCustom;
-            if (saved.addressCustom) initAddress = saved.addressCustom;
-            if (Array.isArray(saved.selectedCertIds)) {
+            if (saved.dobCustom && !isMockPlaceholder(saved.dobCustom)) initDob = saved.dobCustom;
+            if (saved.passportCustom && !isMockPlaceholder(saved.passportCustom)) initPassport = saved.passportCustom;
+            if (saved.cdcCustom && !isMockPlaceholder(saved.cdcCustom)) initCdc = saved.cdcCustom;
+            if (saved.cocCustom && !isMockPlaceholder(saved.cocCustom)) initCoc = saved.cocCustom;
+            if (saved.emailCustom && !isMockPlaceholder(saved.emailCustom)) initEmail = saved.emailCustom;
+            if (saved.phoneCustom && !isMockPlaceholder(saved.phoneCustom)) initPhone = saved.phoneCustom;
+            if (saved.addressCustom && !isMockPlaceholder(saved.addressCustom)) initAddress = saved.addressCustom;
+            if (Array.isArray(saved.selectedCertIds) && saved.selectedCertIds.length > 0) {
               initSelectedCerts = new Set(saved.selectedCertIds);
             }
           } catch (e) {
@@ -260,6 +298,7 @@ const MarinerCvModal: React.FC<MarinerCvModalProps> = ({ isOpen, onClose }) => {
         setPhoneCustom(initPhone);
         setAddressCustom(initAddress);
         setSelectedCertIds(initSelectedCerts);
+
 
       } catch (err) {
         console.error('Failed to load CV data:', err);
@@ -575,9 +614,10 @@ const MarinerCvModal: React.FC<MarinerCvModalProps> = ({ isOpen, onClose }) => {
                 <div className="cv-header bg-[#242c3d] text-white rounded-md p-4 sm:p-5 flex items-center gap-4 sm:gap-5 mb-5 shadow-sm print:bg-[#242c3d] print:text-white">
                   <div className="shrink-0">
                     <img
-                      src={photoCustom || 'https://i.pravatar.cc/150?u=jeevan'}
+                      src={photoCustom || (nameCustom ? `https://ui-avatars.com/api/?name=${encodeURIComponent(nameCustom)}&background=0284c7&color=fff&bold=true` : 'https://i.pravatar.cc/150?u=mariner')}
                       alt={nameCustom}
                       className="w-20 h-24 sm:w-24 sm:h-28 object-cover rounded-md border border-slate-600 shadow"
+
                       onError={e => {
                         e.currentTarget.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(nameCustom)}&background=0284c7&color=fff&bold=true`;
                       }}
